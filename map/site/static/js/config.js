@@ -4,7 +4,7 @@ export const RADIUS_STEPS_KM = [3, 5, 10, 30];
 export const LARGEST_RADIUS_KM = Math.max(...RADIUS_STEPS_KM);
 export const DEFAULT_RADIUS_KM = 10;
 
-/** 공고를 갱신하는 시각(한국 시간). .github/workflows/map.yml 의 cron 과 함께 고친다 */
+/** 공고를 갱신하는 시간대와 주기(한국 시간). 함께 고칠 곳은 README 의 '갱신 주기'에 있다 */
 export const REFRESH_SCHEDULE = {
   firstHour: 7,
   lastHour: 21,

@@ -2,7 +2,7 @@ name: map
 
 on:
   schedule:
-    # 정각에는 실행이 몰려 늦어지기 쉬워 17분에 시작한다
+    # GitHub 의 예약 실행은 몇 시간씩 늦으므로 타이머(map-timer.yml)가 중단됐을 때의 보조로만 쓴다
     - cron: '17 7-21/2 * * *'
       timezone: Asia/Seoul
   workflow_dispatch:
@@ -16,6 +16,7 @@ on:
     paths: &map_paths
       - 'map/**'
       - '.github/workflows/map.yml'
+      - '.github/workflows/map-timer.yml'
   pull_request:
     paths: *map_paths
 
@@ -73,8 +74,8 @@ jobs:
       - name: 자바스크립트 단위 테스트
         run: npm test
       - name: 화면 테스트
-        # 예약 실행은 자료만 갱신하므로 오래 걸리는 화면 테스트를 건너뛴다
-        if: github.event_name != 'schedule'
+        # 자동 갱신과 수동 실행은 자료만 갱신하므로 오래 걸리는 화면 테스트를 건너뛴다
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
         run: |
           npx playwright install --with-deps chromium
           npm run test:e2e
@@ -106,7 +107,8 @@ jobs:
 
           1. [비밀값 등록]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions/new): Name 은 \`DATA_GO_KR_KEY\`, Secret 은 공공데이터포털 인증키
           2. [Pages 설정]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/pages): Source 를 GitHub Actions 로 변경
-          3. [map 워크플로]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/map.yml): Enable workflow 버튼이 보이면 누르고 Run workflow 로 다시 실행
+          3. [환경 설정]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/environments): \`map-timer\` 환경을 만들고 Wait timer 를 120 으로 설정
+          4. [map 워크플로]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/map.yml): Enable workflow 버튼이 보이면 누르고 Run workflow 로 다시 실행
           SUMMARY
       - name: 문의 페이지가 없으면 경고
         # 지도의 문의와 삭제 요청 링크는 CONTACT_URL 이 없으면 Issues 로 연결된다
@@ -190,6 +192,25 @@ jobs:
       - name: GitHub Pages 에 배포
         id: pages
         uses: actions/deploy-pages@v5
+
+  start_timer:
+    name: 타이머 시작
+    # 배포에 실패해도 다음 갱신이 이어지게 테스트와 배포를 기다리지 않는다
+    needs: setup
+    if: needs.setup.outputs.has_api_key == 'true' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: write
+    steps:
+      - name: map-timer 시작
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          until gh workflow run map-timer.yml --ref dev; do
+            sleep 300
+          done
 
   keep_schedule:
     name: 예약 실행 유지

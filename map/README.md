@@ -12,7 +12,8 @@
 서버 없이 GitHub Actions 가 공고를 수집해 정적 사이트를 만들고 GitHub Pages 에 배포합니다. 이 저장소의 `client/`, `server/` 와 코드를 공유하지 않습니다.
 
 ```
-.github/workflows/map.yml   테스트, 수집과 빌드, 배포
+.github/workflows/map.yml         테스트, 수집과 빌드, 배포
+.github/workflows/map-timer.yml   2시간마다 map 을 실행하는 타이머
 map/
   pipeline/                 수집부터 점검까지의 파이썬 패키지와 테스트
     screening/              검수 규칙
@@ -45,7 +46,8 @@ map/
 2. 공공데이터포털에서 [구조동물 조회 서비스](https://www.data.go.kr/data/15098931/openapi.do)와 [동물보호센터 정보 조회서비스](https://www.data.go.kr/data/15098915/openapi.do)를 활용신청하고, 받은 인증키를 저장소 Settings > Secrets and variables > Actions > Secrets 에 `DATA_GO_KR_KEY` 로 등록합니다. Encoding 키와 Decoding 키 모두 사용할 수 있습니다.
 3. Settings > Pages > Build and deployment > Source 를 GitHub Actions 로 바꿉니다.
 4. Actions 탭 > map 에서 Enable workflow 버튼이 보이면 누릅니다. 포크한 저장소는 예약 실행이 기본으로 꺼져 있습니다.
-5. 같은 화면에서 Run workflow 로 수동 실행합니다. 이후에는 자동으로 갱신됩니다.
+5. Settings > Environments > New environment 에 `map-timer` 를 입력하고 Configure environment 를 누릅니다. Wait timer 를 선택해 120 을 입력하고 Save protection rules 를 누릅니다. 이 시간(분)마다 공고를 갱신합니다.
+6. Actions 탭 > map 에서 Run workflow 로 수동 실행합니다. Actions 탭 > map-timer 에 대기 중(Waiting)인 실행이 보이면 설정이 완료된 것이며, 이후에는 자동으로 갱신됩니다.
 
 인증키를 등록하기 전에는 실행이 실패하지 않고 배포만 건너뜁니다. 첫 실행에서 시간 한도(25분) 안에 받지 못한 사진은 다음 실행에서 이어 받습니다.
 
@@ -92,23 +94,34 @@ npm run test:e2e                   # 브라우저 테스트
 
 ### 갱신 주기
 
-매일 07:17~21:17(한국 시간)에 2시간마다 갱신합니다. GitHub 의 부하에 따라 늦어지거나 한 번 빠질 수 있습니다.
+매일 07~21시(한국 시간)에 약 2시간마다 갱신합니다. `map` 이 실행될 때마다 `map-timer` 가 시작되고, 120분이 지나면 `map` 을 다시 실행합니다. 밤에는 `map` 대신 타이머만 다시 시작합니다.
+
+`map` 의 예약 실행(`schedule`)은 타이머가 중단됐을 때의 보조입니다. GitHub 의 예약 실행은 몇 시간씩 늦어 주기를 맞출 수 없습니다([2026년 11~12월 측정 자료](https://dev.to/nsakenov/how-late-do-github-actions-cron-jobs-run-320c)의 중앙값 8시간 이상).
+
 `dev` 브랜치의 `map/` 이 바뀌면 테스트 후 바로 배포하고, PR 은 테스트만 합니다.
 
-예약 실행은 화면 테스트만 건너뜁니다. 화면 테스트가 실패한 커밋을 `dev` 에 두면 다음 예약 실행에서 배포되므로 바로 고치거나 되돌립니다.
+자동 갱신과 수동 실행은 화면 테스트만 건너뜁니다. 화면 테스트가 실패한 커밋을 `dev` 에 두면 다음 갱신에서 배포되므로 바로 고치거나 되돌립니다.
 
-주기를 바꿀 때는 `.github/workflows/map.yml` 의 `cron` 과 `site/static/js/config.js` 의 `REFRESH_SCHEDULE` 을 함께 고칩니다. 화면의 안내 문구와 '갱신 지연' 기준은 `REFRESH_SCHEDULE` 로 계산하며, 두 값이 다르면 단위 테스트가 실패합니다.
+간격은 `map-timer` 환경의 Wait timer(60분 이상)로, 시간대는 `.github/workflows/map-timer.yml` 의 `FIRST_HOUR` 와 `LAST_HOUR` 로 바꿉니다. 이때 `site/static/js/config.js` 의 `REFRESH_SCHEDULE` 도 함께 고칩니다. 화면의 안내 문구와 '갱신 지연' 기준을 이 값으로 계산하며, 시간대가 다르면 단위 테스트가 실패합니다.
+
+### 자동 갱신이 중단된 경우
+
+Actions 탭 > map-timer 에 대기 중(Waiting)인 실행이 있으면 타이머는 정상입니다. 그래도 지도에 '갱신 지연'이 표시되면 [실패 시 확인할 곳](#실패-시-확인할-곳)을 봅니다.
+
+대기 중인 실행이 없으면 Actions 탭 > map 에서 Run workflow 를 누릅니다. 공고를 갱신하고 타이머도 다시 시작합니다. 그래도 없으면 map-timer 의 실패한 실행에서 오류를 확인합니다.
+
+자동 갱신을 직접 중단하려면 Actions 탭 > map 의 ⋯ 메뉴에서 Disable workflow 를 누릅니다. 재개할 때는 Enable workflow 를 누르고 Run workflow 로 실행합니다.
 
 ### 실패 시 확인할 곳
 
-예약 실행이 실패하면 GitHub 가 워크플로를 마지막으로 켠 사용자에게 메일을 보냅니다. 개인 설정 Notifications > System > Actions 에서 Email 과 Only notify for failed workflows 를 선택해 두세요. 메일이 오지 않으면 Actions 탭 > map 에서 Disable workflow 후 Enable workflow 로 다시 켭니다.
+타이머가 시작한 실행은 실패해도 메일이 오지 않습니다. 문제가 계속되면 하루 한두 번 시작되는 예약 실행도 실패하며, 이때 GitHub 가 워크플로를 마지막으로 켠 사용자에게 메일을 보냅니다. 개인 설정 Notifications > System > Actions 에서 Email 과 Only notify for failed workflows 를 선택해 두세요. 예약 실행이 실패했는데도 메일이 오지 않으면 Actions 탭 > map 에서 Disable workflow 후 Enable workflow 로 다시 켭니다.
 
 Actions 탭 > map > 실패한 실행에서 작업별 로그를 확인합니다. 공고 건수와 단계별 소요 시간은 실행 요약에 남습니다. 실패해도 마지막으로 배포한 사이트는 유지됩니다.
 
 | 실패한 작업 | 확인할 내용 |
 |---|---|
 | 테스트 | 실패한 단계의 로그. 화면 테스트는 실행 화면 아래의 Artifacts > test-results |
-| 수집과 빌드 | 공고 수집과 사이트 빌드 단계의 마지막 메시지(API 오류, 점검에서 찾은 문제). API 연결 실패는 대개 서버 장애라 다음 예약 실행에서 해결된다. 공고가 실제로 크게 줄어 점검에 막혔으면 Run workflow 에서 '공고가 크게 줄었어도 배포'를 선택한다 |
+| 수집과 빌드 | 공고 수집과 사이트 빌드 단계의 마지막 메시지(API 오류, 점검에서 찾은 문제). API 연결 실패는 대개 서버 장애라 다음 갱신에서 해결된다. 공고가 실제로 크게 줄어 점검에 막혔으면 Run workflow 에서 '공고가 크게 줄었어도 배포'를 선택한다 |
 | 배포 | Settings > Pages > Source 가 GitHub Actions 인지 |
 
 다시 실행할 때는 Run workflow 를 사용합니다. Re-run all jobs 는 같은 이름의 배포 파일이 중복돼 실패할 수 있습니다.
@@ -159,7 +172,7 @@ python -m pipeline.rules '주민이 임시보호중. 순함' '예시리 12'
 
 ### 예약 실행이 꺼지는 경우
 
-공개 저장소에 60일 동안 커밋 같은 활동이 없으면 GitHub 가 예약 실행을 끕니다. 꺼지기 전에 안내 메일을 받으면 Actions 탭 > map 에서 Continue running workflow 를, 이미 꺼졌으면 Enable workflow 를 누릅니다.
+공개 저장소에 60일 동안 커밋 같은 활동이 없으면 GitHub 가 예약 실행이 있는 `map` 을 끄며, 자동 갱신이 모두 중단됩니다. 꺼지기 전에 안내 메일을 받으면 Actions 탭 > map 에서 Continue running workflow 를 누릅니다. 이미 꺼졌으면 Enable workflow 를 누르고 Run workflow 로 실행합니다.
 
 `KEEP_SCHEDULE_ALIVE` 를 `true` 로 등록하면 실행할 때마다 활성화 API 를 자동으로 호출합니다. 다음 두 가지 때문에 기본으로 켜지 않았습니다.
 

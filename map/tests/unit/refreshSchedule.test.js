@@ -8,20 +8,18 @@ import {
   staleAfterHours,
 } from '../../site/static/js/domain/refreshSchedule.js';
 
-const WORKFLOW = new URL('../../../.github/workflows/map.yml', import.meta.url);
-const HOURLY_CRON = /cron: '\d+ (\d+)-(\d+)\/(\d+) \* \* \*'/;
+const TIMER = new URL(
+  '../../../.github/workflows/map-timer.yml',
+  import.meta.url,
+);
 
 const EVERY_THREE_HOURS = { firstHour: 6, lastHour: 21, intervalHours: 3 };
 
-test('화면에서 안내하는 갱신 시각은 워크플로의 예약 시각과 같다', () => {
-  const [, start, end, intervalHours] = readFileSync(WORKFLOW, 'utf8')
-    .match(HOURLY_CRON)
-    .map(Number);
-  assert.deepEqual(REFRESH_SCHEDULE, {
-    firstHour: start,
-    lastHour: end - ((end - start) % intervalHours),
-    intervalHours,
-  });
+test('화면에서 안내하는 갱신 시간대는 타이머의 설정과 같다', () => {
+  const timer = readFileSync(TIMER, 'utf8');
+  const readHour = (name) => Number(timer.match(`${name}: (\\d+)`)[1]);
+  assert.equal(REFRESH_SCHEDULE.firstHour, readHour('FIRST_HOUR'));
+  assert.equal(REFRESH_SCHEDULE.lastHour, readHour('LAST_HOUR'));
 });
 
 test('갱신 시각을 오전과 오후로 나눠 적는다', () => {

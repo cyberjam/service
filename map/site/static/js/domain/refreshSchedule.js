@@ -2,7 +2,7 @@
 import { REFRESH_SCHEDULE } from '../config.js';
 
 const HOURS_PER_DAY = 24;
-/** 예약 실행이 한 번 빠지고 다음 실행이 늦어져도 지연으로 보지 않는다 */
+/** 아침 첫 갱신은 한 주기까지 늦어질 수 있고, 한 번 실패할 수도 있다 */
 const TOLERATED_INTERVALS = 2;
 
 /** 7 → '오전 7시', 21 → '오후 9시' */
