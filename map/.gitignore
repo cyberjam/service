@@ -1,0 +1,19 @@
+# 인증키를 적어 둔 로컬 파일
+.env
+.apikey
+
+# 빌드 결과, 사진과 이전 빌드 캐시
+dist/
+.dist-*/
+.cache/
+
+# 파이썬
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# 노드, 브라우저 테스트 기록
+node_modules/
+test-results/
+playwright-report/
