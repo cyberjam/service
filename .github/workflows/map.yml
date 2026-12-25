@@ -126,27 +126,54 @@ jobs:
     name: 수집과 빌드
     needs: [test, setup]
     if: needs.setup.outputs.has_api_key == 'true'
+    # 공공데이터 서버가 일부 IP 의 연결을 막는다. 실행 서버마다 IP 가 다르므로 연결되는 서버를 배정받을 때까지 하나씩 시도한다
+    strategy:
+      max-parallel: 1
+      matrix:
+        attempt: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     defaults:
       run:
         working-directory: map
     steps:
+      - name: 이 서버에서 빌드할지 확인
+        id: server
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_LAST: ${{ matrix.attempt == strategy.job-total }}
+        run: |
+          uploaded_sites="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          # 조회에 실패했을 때 빌드하면 사이트를 두 번 올리다 실패할 수 있어 다음 서버에 맡긴다
+          if [ "$(gh api "$uploaded_sites" --jq .total_count)" != 0 ]; then
+            echo '앞선 서버가 빌드를 마쳤거나 조회에 실패해 건너뜁니다.'
+          # 연결이 드물게 되는 IP 도 있어, 마지막 서버에서는 막혀 있어도 수집을 시작해 여러 번 다시 시도한다
+          elif nc -z -w 5 apis.data.go.kr 443 || [ "$IS_LAST" = true ]; then
+            echo 'can_build=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice title=막힌 IP::공공데이터 서버에 연결되지 않아 다른 실행 서버에서 다시 시도합니다.'
+          fi
       - name: 저장소 내려받기
+        if: steps.server.outputs.can_build == 'true'
         uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: 파이썬 설치
+        if: steps.server.outputs.can_build == 'true'
         uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: map/requirements.txt
       - name: 의존성 설치
+        if: steps.server.outputs.can_build == 'true'
         run: pip install -r requirements.txt
       - name: 사진 캐시 복원
+        if: steps.server.outputs.can_build == 'true'
         id: photo_cache
         uses: actions/cache/restore@v6
         with:
@@ -154,6 +181,7 @@ jobs:
           key: map-photos-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: map-photos-
       - name: 공고 수집과 사이트 빌드
+        if: steps.server.outputs.can_build == 'true'
         # 작업 전체의 제한보다 먼저 끝나야 받은 사진이 캐시에 저장된다
         timeout-minutes: 35
         env:
@@ -173,6 +201,7 @@ jobs:
           path: map/.cache
           key: ${{ steps.photo_cache.outputs.cache-primary-key }}
       - name: 사이트 올리기
+        if: steps.server.outputs.can_build == 'true'
         uses: actions/upload-pages-artifact@v5
         with:
           path: map/dist
