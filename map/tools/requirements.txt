@@ -1,0 +1,7 @@
+# 기준 자료를 다시 만들 때만 쓴다. 매일 실행하는 파이프라인에는 필요 없다.
+-r ../requirements.txt
+duckdb==2.0.1
+geopandas==1.2.1
+mapbox-vector-tile==2.3.0
+pandas==3.0.5
+shapely==2.2.0
