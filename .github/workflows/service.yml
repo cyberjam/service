@@ -3,6 +3,7 @@ name: service CI
 on:
   push:
     branches: [dev]
+    paths: ['client/**']
 
 jobs:
   build:
