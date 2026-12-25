@@ -21,7 +21,8 @@ READER_PATH = SITE_DIR / "static" / "js" / "map" / "tileSource.js"
 
 # 넓은 타일 218_98 과 218_99 에 걸친 땅
 LAND = shapely.box(126.9, 37.6, 127.1, 37.8)
-LABELS = {"218_99": [["시청역", 126.9772, 37.5657, 3]]}
+# 218_99 에 있는 역
+STATION_LABEL = ["시청역", 126.9772, 37.5657, 3]
 
 
 class FakeServer:
@@ -61,7 +62,9 @@ def output(tmp_path, monkeypatch):
     """새로 만든 지도 바탕 폴더. 만들기 전에는 이번에 쓰지 않는 묶음이 있었다."""
     (tmp_path / "near").mkdir()
     (tmp_path / "near" / "1_1.json").write_text("{}", encoding="utf-8")
-    monkeypatch.setattr(base_map_tiles, "collect_near_labels", lambda sources: LABELS)
+    monkeypatch.setattr(
+        base_map_tiles, "make_near_labels", lambda sources: [STATION_LABEL]
+    )
     base_map_tiles.build(FakeServer(), FakeSources(), tmp_path)
     return tmp_path
 
@@ -100,7 +103,7 @@ def test_near_tiles_are_bundled_by_far_tile(output):
     bundles = {path.stem: read_json(path) for path in (output / "near").iterdir()}
     assert bundles.keys() == {"218_98", "218_99"}
     assert bundles["218_98"]["names"] == []
-    assert bundles["218_99"]["names"] == LABELS["218_99"]
+    assert bundles["218_99"]["names"] == [STATION_LABEL]
     for name, bundle in bundles.items():
         tiles = [Tile(11, *map(int, tile.split("_"))) for tile in bundle["tiles"]]
         assert {tile.ancestor(8).name for tile in tiles} == {name}

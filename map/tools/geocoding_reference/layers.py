@@ -7,39 +7,19 @@ import shapely
 
 from pipeline.geocoding.names import normalize
 from pipeline.geocoding.reference import TOWNS_PER_DISTRICT
-from tools.sources import CENTER, DIVISIONS, HAS_HANGUL, NAME, Layer, Sources
-
-LAYERS = (
+from tools.areas import join_areas
+from tools.sources import (
     DIVISIONS,
-    Layer(
-        "roads",
-        "theme=transportation/type=segment",
-        f"{NAME}, ST_AsWKB(geometry) AS line",
-        f"subtype = 'road' AND {HAS_HANGUL}"
-        " AND regexp_matches(names.primary, '(로|길|거리|고개|터널)$')",
-    ),
-    # 점은 bbox 의 모서리가 곧 좌표다
-    Layer(
-        "places",
-        "theme=places/type=place",
-        f"{NAME}, basic_category AS category, addresses[1].freeform AS address,"
-        " bbox.xmin AS x, bbox.ymin AS y",
-        "confidence > 0.25 AND coalesce(addresses[1].country, 'KR') = 'KR'",
-    ),
-    Layer(
-        "infrastructure",
-        "theme=base/type=infrastructure",
-        f"{NAME}, class AS category, {CENTER}",
-        f"{HAS_HANGUL} AND class NOT IN ('traffic_signals', 'bicycle_rental',"
-        " 'toll_booth', 'motorway_junction', 'stop_position')",
-    ),
-    Layer(
-        "land_uses",
-        "theme=base/type=land_use",
-        f"{NAME}, class AS category, {CENTER}",
-        HAS_HANGUL,
-    ),
+    INFRASTRUCTURE,
+    LAND_USES,
+    PLACES,
+    ROADS,
+    OvertureLayer,
+    Sources,
 )
+
+LAYERS = (DIVISIONS, ROADS, PLACES, INFRASTRUCTURE, LAND_USES)
+# 경도와 위도 1도를 모두 98km로 어림해 도로의 길이를 잰다
 METERS_PER_DEGREE = 98_000
 
 # 읍면동 코드는 10자리지만 끝의 두 자리는 모두 00이다
@@ -56,28 +36,32 @@ def read_regions(sources: Sources, level: str) -> gpd.GeoDataFrame:
 
 
 def read_layers(sources: Sources, towns: gpd.GeoDataFrame) -> dict[str, pd.DataFrame]:
-    """자료의 종류 → 읍면동(town)과 시군구(district)를 배정한 지점."""
+    """자료의 이름 → 읍면동(town)과 시군구(district)를 배정한 지점."""
     return {
-        layer.name: assign_regions(sources.read_layer(layer), towns) for layer in LAYERS
+        layer.name: assign_regions(read_points(sources, layer), towns)
+        for layer in LAYERS
     }
+
+
+def read_points(sources: Sources, layer: OvertureLayer) -> pd.DataFrame:
+    """이름과 위치(x, y). 도로는 구간의 중간 지점을 쓴다."""
+    points = sources.read_layer(layer)
+    if layer is ROADS:
+        points = replace_line_with_middle(points)
+    return points.assign(name=normalize_names(points["name"]))
+
+
+def normalize_names(names: pd.Series) -> pd.Series:
+    """발견 장소에서 찾을 때와 같은 방법으로 바꾼 이름."""
+    # 같은 이름이 많아 한 번씩만 바꾼다
+    return names.map({name: normalize(name) for name in names.unique()})
 
 
 def assign_regions(points: pd.DataFrame, towns: gpd.GeoDataFrame) -> pd.DataFrame:
     """지점이 있는 읍면동과 시군구의 코드를 붙인다. 국외 지점은 빠진다."""
-    if "line" in points:
-        points = replace_line_with_middle(points)
-    # 발견 장소에서 찾을 때와 같은 방법으로 이름을 바꾼다. 같은 이름이 많아 한 번씩만 한다
-    normalized = {name: normalize(name) for name in points["name"].unique()}
-    geometry = gpd.points_from_xy(points["x"], points["y"], crs=towns.crs)
-    located = gpd.sjoin(
-        gpd.GeoDataFrame(points, geometry=geometry),
-        towns[["code", "geometry"]].rename(columns={"code": "town"}),
-        predicate="within",
-    )
-    located["name"] = located["name"].map(normalized)
-    located["district"] = located["town"] // TOWNS_PER_DISTRICT
-    columns = [*points.columns, "town", "district"]
-    return pd.DataFrame(located[columns]).reset_index(drop=True)
+    areas = towns[["code", "geometry"]].rename(columns={"code": "town"})
+    located = join_areas(points, areas).reset_index(drop=True)
+    return located.assign(district=located["town"] // TOWNS_PER_DISTRICT)
 
 
 def replace_line_with_middle(roads: pd.DataFrame) -> pd.DataFrame:

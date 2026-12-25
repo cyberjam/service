@@ -152,6 +152,13 @@ class TestMisplacedAddresses:
 
         assert find_wrong_numbers(make_addresses([2, 10, 10, 20, 30, 40, 50], x)) == []
 
+    def test_long_segment_covers_half_its_length(self):
+        # 구간의 중간 지점에서 약 1.8km 떨어져 있지만 구간의 길이가 4km다
+        road = make_road("은하로").head(1).assign(x=127.02, length=4000)
+        address = make_addresses([5], [127.04])
+
+        assert not find_misplaced_addresses(address, road, CITIES).any()
+
     def test_side_street_must_touch_parent_road(self):
         # 번길의 선은 자료에 없다. 7번은 갈라져 나온 도로에서 약 3km 떨어져 있다
         near = make_addresses([5], [127.015], name="은하로30번길")

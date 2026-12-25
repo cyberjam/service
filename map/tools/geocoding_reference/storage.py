@@ -15,10 +15,10 @@ from pipeline.geocoding.jurisdiction import FEW_DISTRICTS
 from pipeline.geocoding.names import MAX_NAME_LENGTH
 from pipeline.geocoding.points import COORDINATE_SCALE
 from pipeline.geocoding.regions import split_ward
+from tools.areas import find_center
 
 MIN_NAME_LENGTH = 2
 COORDINATE_DIGITS = 5
-MAX_NUMBER = np.iinfo(np.int32).max
 INTEGER_LIST = pa.list_(pa.int32())
 # 파일을 한 덩어리로 써야 압축이 잘 된다. 읽을 때도 항상 전체를 읽는다
 PAGE_SIZE = 1 << 26
@@ -47,7 +47,7 @@ def save_points(points: pd.DataFrame, path: Path, extra_columns: list[str]) -> N
 
 def save_towns(towns: gpd.GeoDataFrame, path: Path) -> None:
     """읍면동의 이름, 넓이, 중심과 경계선. 경계선은 중심에서 떨어진 거리로 줄여 쓴다."""
-    centers = find_centers(towns.geometry)
+    centers = to_integers(shapely.get_coordinates([*map(find_center, towns.geometry)]))
     rings = [
         [to_integers(shapely.get_coordinates(part.exterior)[:-1]) for part in parts]
         for parts in map(shapely.get_parts, towns.geometry)
@@ -70,15 +70,6 @@ def save_towns(towns: gpd.GeoDataFrame, path: Path) -> None:
     write_parquet(pa.table(columns), path)
 
 
-def find_centers(shapes: gpd.GeoSeries) -> np.ndarray:
-    """도형의 무게중심. 도형 밖이면 안쪽의 점을 쓴다."""
-    centroids = shapely.centroid(shapes.to_numpy())
-    is_inside = shapely.contains(shapes.to_numpy(), centroids)
-    inner_points = shapely.point_on_surface(shapes.to_numpy())
-    centers = np.where(is_inside, centroids, inner_points)
-    return to_integers(shapely.get_coordinates(centers))
-
-
 def save_districts(districts: gpd.GeoDataFrame, path: Path) -> None:
     """시군구의 이름, 넓이, 중심과, 여러 시군구를 합친 영역의 중심."""
     rows = [
@@ -87,13 +78,13 @@ def save_districts(districts: gpd.GeoDataFrame, path: Path) -> None:
             row.name,
             row.province,
             round(row.area),
-            *inner_point([row.geometry]),
+            *find_inner_point([row.geometry]),
         )
         for row in districts.itertuples()
     ]
     shapes = districts.set_index("code").geometry
     joint_centers = {
-        " ".join(map(str, codes)): inner_point(shapes.loc[[*codes]])
+        " ".join(map(str, codes)): find_inner_point(shapes.loc[[*codes]])
         for codes in list_joint_districts(districts)
     }
     text = json.dumps(
@@ -118,7 +109,7 @@ def list_joint_districts(districts: pd.DataFrame) -> list[tuple[int, ...]]:
     )
 
 
-def inner_point(shapes: list) -> tuple[float, float]:
+def find_inner_point(shapes: list) -> tuple[float, float]:
     """합친 도형의 안쪽에 있는 점."""
     point = shapely.point_on_surface(shapely.union_all([*shapes]))
     return round(point.x, COORDINATE_DIGITS), round(point.y, COORDINATE_DIGITS)

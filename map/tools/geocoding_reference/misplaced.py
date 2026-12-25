@@ -38,6 +38,8 @@ MIN_LOT_COUNT = 4
 MAX_LOT_GAP_KM = 3
 USUAL_GAP_PERCENTILE = 75
 
+METERS_PER_KM = 1000
+
 
 @dataclass(frozen=True)
 class RoadLine:
@@ -50,7 +52,8 @@ class RoadLine:
     def distances(self, x: np.ndarray, y: np.ndarray) -> np.ndarray:
         """지점마다 도로까지의 거리(km). 구간의 절반 길이까지는 도로 위로 본다."""
         gaps = distance_km(self.x, self.y, (x[:, None], y[:, None]))
-        return np.maximum(gaps - self.lengths / 2000, 0).min(axis=1)
+        half_lengths_km = self.lengths / 2 / METERS_PER_KM
+        return np.maximum(gaps - half_lengths_km, 0).min(axis=1)
 
 
 class RoadLines:

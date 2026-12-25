@@ -12,6 +12,7 @@ from pipeline.geocoding.names import may_be_facility, shorten_town_name
 from pipeline.geocoding.points import Points, Position, distance_km
 from pipeline.geocoding.reference import TOWNS_PER_DISTRICT
 from pipeline.geocoding.regions import KM_PER_DEGREE, split_ward
+from tools.areas import join_areas
 
 # '안양시청소년수련관'은 청사가 아니다
 OFFICE = re.compile("[시군구]청(?!소년)")
@@ -19,6 +20,7 @@ OFFICE_NAME = ".+[시군구]청"
 PUBLIC_OFFICE_CATEGORIES = ("government_office", "community_and_government")
 OFFICE_AREA_KM = 0.5
 MAX_OFFICE_GAP_KM = 1.0
+# 위치를 정하는 데 필요한, 청사 이름이 든 이웃 지점의 수.
 # 이름이 정확히 같은 지점이 없으면 근거가 더 많아야 믿는다
 MIN_VOTES = 2
 MIN_VOTES_WITHOUT_EXACT_NAME = 3
@@ -74,32 +76,37 @@ def list_offices(districts: pd.DataFrame) -> list[tuple[str, list[int]]]:
 
 
 def find_office(mentions: pd.DataFrame, exact: pd.DataFrame) -> Position | None:
-    """이름에 청사 이름이 든 정류장, 상가 지점이 가장 많이 모인 곳의 청사.
+    """청사의 위치. 청사 이름이 든 지점이 가장 많이 모인 곳이며, 정할 수 없으면 None.
 
-    mentions 는 그 이름이 든 모든 지점, exact 는 이름이 꼭 같은 지점이다.
+    mentions 는 '수원시청앞'처럼 청사 이름이 든 지점, exact 는 이름이 꼭 같은 지점이다.
     """
     candidates = exact if len(exact) else mentions
-    if candidates.empty:
+    min_votes = MIN_VOTES if len(exact) else MIN_VOTES_WITHOUT_EXACT_NAME
+    votes = count_votes(candidates, mentions)
+    if votes.max(initial=0) < min_votes:
         return None
     x, y = candidates["x"].to_numpy(), candidates["y"].to_numpy()
-    gaps_to_mentions = distance_km(
-        mentions["x"].to_numpy(), mentions["y"].to_numpy(), (x[:, None], y[:, None])
-    )
-    votes = (gaps_to_mentions <= OFFICE_AREA_KM).sum(axis=1)
     best = int(np.argmax(votes))
     gaps = distance_km(x, y, (x[best], y[best]))
-    rival_votes = votes[gaps > MAX_OFFICE_GAP_KM].max(initial=0)
-    min_votes = MIN_VOTES if len(exact) else MIN_VOTES_WITHOUT_EXACT_NAME
-    if votes[best] < min_votes or votes[best] <= rival_votes:
+    has_rival = (votes[gaps > MAX_OFFICE_GAP_KM] == votes[best]).any()
+    if has_rival:
         return None
     is_public_office = (
         candidates["category"].isin(PUBLIC_OFFICE_CATEGORIES).to_numpy()
         & (gaps <= MAX_OFFICE_GAP_KM)
         & (votes * 2 >= votes[best])
-        & (len(exact) > 0)
     )
-    chosen = is_public_office if is_public_office.any() else gaps <= OFFICE_AREA_KM
+    # 이름이 꼭 같은 관공서가 있으면 정류장이나 상가보다 그쪽을 믿는다
+    is_certain = len(exact) and is_public_office.any()
+    chosen = is_public_office if is_certain else gaps <= OFFICE_AREA_KM
     return float(np.median(x[chosen])), float(np.median(y[chosen]))
+
+
+def count_votes(candidates: pd.DataFrame, mentions: pd.DataFrame) -> np.ndarray:
+    """후보마다 가까이에 있는, 청사 이름이 든 지점의 수."""
+    origins = candidates[["x"]].to_numpy(), candidates[["y"]].to_numpy()
+    gaps = distance_km(mentions["x"].to_numpy(), mentions["y"].to_numpy(), origins)
+    return (gaps <= OFFICE_AREA_KM).sum(axis=1)
 
 
 def is_already_found(exact: pd.DataFrame, position: Position) -> bool:
@@ -118,10 +125,9 @@ def spread_landmarks(
     areas = districts[["code", "geometry"]].rename(columns={"code": "district"})
     margin = TUNNEL_MARGIN_KM / KM_PER_DEGREE
     areas["geometry"] = shapely.buffer(areas.geometry.to_numpy(), margin)
-    points = gpd.points_from_xy(tunnels["x"], tunnels["y"], crs=districts.crs)
-    spread = gpd.sjoin(gpd.GeoDataFrame(tunnels, geometry=points), areas)
     columns = ["district", "name", "x", "y"]
-    return pd.concat([landmarks[~is_tunnel][columns], spread[columns]])
+    spread = join_areas(tunnels, areas)[columns]
+    return pd.concat([landmarks[~is_tunnel][columns], spread])
 
 
 def keep_searchable(
@@ -131,7 +137,7 @@ def keep_searchable(
     names = facilities["name"]
     is_written = names.str.contains(READABLE_NAME) & ~names.str.contains(PHONE_NUMBER)
     is_office = names.str.fullmatch(OFFICE_NAME)
-    regions = region_names(villages, towns)
+    regions = list_region_names(villages, towns)
     is_region = [
         key in regions for key in zip(facilities["district"], names, strict=True)
     ]
@@ -139,7 +145,9 @@ def keep_searchable(
     return facilities[is_written & (is_office | is_facility)]
 
 
-def region_names(villages: pd.DataFrame, towns: pd.DataFrame) -> set[tuple[int, str]]:
+def list_region_names(
+    villages: pd.DataFrame, towns: pd.DataFrame
+) -> set[tuple[int, str]]:
     """시군구마다 읍면동과 동·리의 이름."""
     regions = {*zip(villages["district"], villages["name"], strict=True)}
     for code, town in zip(towns["code"], towns["name"], strict=True):

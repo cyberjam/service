@@ -1,4 +1,4 @@
-"""지오코딩 기준 데이터(map/ref)를 새로 만든다. 몇 달에 한 번, 직접 실행한다.
+"""지오코딩 기준 데이터(map/ref)를 다시 만든다. 행정구역이나 도로, 시설이 바뀌었을 때 실행한다.
 
 실행: cd map && python -m tools.geocoding_reference <원자료를 받을 폴더>
 
@@ -8,14 +8,15 @@
 4. (시군구, 이름) 순으로 묶어 저장한다.
 """
 
-import argparse
 from pathlib import Path
 
 import pandas as pd
 
 from pipeline.geocoding.reference import REFERENCE_DIRECTORY
 from pipeline.geocoding.regions import split_ward
-from tools.sources import Sources, add_source_options
+from tools.command_line import read_folders
+from tools.downloads import Downloads
+from tools.sources import Sources
 
 from .addresses import drop_piles, find_new_villages, parse_lots, parse_road_addresses
 from .facilities import collect_facilities, keep_searchable
@@ -31,24 +32,21 @@ EXTRA_COLUMNS = {
     "villages": ["town"],
     "facilities": [],
 }
+DATA_SUFFIXES = (".json", ".parquet")
 
 
 def main() -> None:
-    """기준 데이터를 만들고 파일별 크기를 출력한다."""
-    parser = argparse.ArgumentParser(description="지오코딩 기준 데이터를 새로 만든다")
-    add_source_options(parser)
-    parser.add_argument(
-        "--output", type=Path, default=REFERENCE_DIRECTORY, help="결과를 쓸 폴더"
-    )
-    options = parser.parse_args()
-    options.output.mkdir(parents=True, exist_ok=True)
-    build(Sources.from_options(options), options.output)
-    for path in sorted(options.output.iterdir()):
-        print(f"{path.name:20s} {path.stat().st_size / 1e6:6.2f}MB")
+    """명령줄 인수를 읽고 기준 데이터를 만든다. 파일별 크기를 출력한다."""
+    folders = read_folders("지오코딩 기준 데이터를 다시 만든다", REFERENCE_DIRECTORY)
+    build(Sources(Downloads(folders.downloads)), folders.output)
+    for path in sorted(folders.output.iterdir()):
+        if path.suffix in DATA_SUFFIXES:
+            print(f"{path.name:20s} {path.stat().st_size / 1e6:6.2f}MB")
 
 
 def build(sources: Sources, output: Path) -> None:
     """기준 데이터 파일을 모두 쓴다."""
+    output.mkdir(parents=True, exist_ok=True)
     towns, districts = read_regions(sources, "emd"), read_regions(sources, "sgg")
     save_towns(towns, output / "towns.parquet")
     save_districts(districts, output / "districts.json")

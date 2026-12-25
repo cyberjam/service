@@ -9,17 +9,18 @@ from pipeline.geocoding.reference import UNKNOWN_TOWN
 
 ROAD_ADDRESS = re.compile(
     r"""
-    (?:^|\s)(?P<road>[가-힣0-9·]+[로길])\s*
-    (?P<side_street>\d+번?[가-하]?길)?\s*
-    (?P<number>\d{1,5})(?!\d)(?:-\d+)?
-    (?!\s*번?[가-하]?길)
+    (?:^|\s)(?P<road>[가-힣0-9·]+[로길])\s*   # 은하로
+    (?P<side_street>\d+번?[가-하]?길)?\s*     # 12번길, 12가길
+    (?P<number>\d{1,5})(?!\d)(?:-\d+)?       # 건물번호 5. 부번은 버린다
+    (?!\s*번?[가-하]?길)                      # '은하로 12 번길'의 12는 건물번호가 아니다
     """,
     re.VERBOSE,
 )
 LOT_ADDRESS = re.compile(
     r"""
-    (?:^|\s)(?P<name>[가-힣]+\d*[동리가])\s*
-    (?:산\s*)?(?P<number>\d{1,5})(?:-\d+)?(?:번지)?(?=\s|,|$)
+    (?:^|\s)(?P<name>[가-힣]+\d*[동리가])\s*       # 새벽동, 솔잎리
+    (?:산\s*)?(?P<number>\d{1,5})(?:-\d+)?        # 지번 12. '산'과 부번은 버린다
+    (?:번지)?(?=\s|,|$)                            # '101동'의 101은 지번이 아니다
     """,
     re.VERBOSE,
 )

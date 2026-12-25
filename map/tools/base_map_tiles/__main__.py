@@ -9,19 +9,19 @@
 near/ 의 파일 목록은 regions.json 에도 있으므로 이어서 tools.place_names 를 실행한다.
 """
 
-import argparse
 import shutil
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import geopandas as gpd
 import shapely
 
-from pipeline.settings import MAP_DIRECTORY
 from pipeline.site_builder import write_json
-from tools.place_names import collect_near_labels
-from tools.sources import Sources, add_source_options
+from tools.command_line import BASE_DIRECTORY, read_folders
+from tools.downloads import Downloads
+from tools.place_names import make_near_labels
+from tools.sources import Sources
 
 from .encoding import Layer, encode_tile
 from .features import (
@@ -35,8 +35,6 @@ from .features import (
 )
 from .openfreemap import OpenFreeMap
 from .web_tile import Tile, cover, to_world
-
-BASE_DIRECTORY = MAP_DIRECTORY / "site" / "static" / "base"
 
 OUTER_ZOOM = 6
 FAR_ZOOM = 8
@@ -58,21 +56,16 @@ FAR_TOLERANCE_DEGREES = 0.004
 
 
 def main() -> None:
-    """명령행 인수를 읽고 지도 바탕을 만든다."""
-    parser = argparse.ArgumentParser(description="지도 바탕을 다시 만든다")
-    add_source_options(parser)
-    parser.add_argument(
-        "--output", type=Path, default=BASE_DIRECTORY, help="결과를 쓸 폴더"
-    )
-    options = parser.parse_args()
-    sources = Sources.from_options(options)
-    build(OpenFreeMap(sources.directory), sources, options.output)
+    """명령줄 인수를 읽고 지도 바탕을 만든다."""
+    folders = read_folders("지도 바탕을 다시 만든다", BASE_DIRECTORY)
+    downloads = Downloads(folders.downloads)
+    build(OpenFreeMap(downloads), Sources(downloads), folders.output)
 
 
 def build(server: OpenFreeMap, sources: Sources, output: Path) -> None:
     """far.json 과 near/ 를 쓴다."""
     provinces = sources.read_boundaries("sido").geometry
-    labels = collect_near_labels(sources)
+    labels = group_labels(make_near_labels(sources))
     outer_tiles = make_outer_tiles(server)
     far_tiles = make_far_tiles(server, provinces)
     bundles = make_near_bundles(server, provinces)
@@ -114,6 +107,15 @@ def make_near_bundles(
         bundle = bundles[tile.ancestor(FAR_ZOOM).name]
         bundle[tile.name] = convert_tile(server.read_tile(tile), NEAR_PRECISIONS)
     return dict(bundles)
+
+
+def group_labels(labels: Iterable[list]) -> dict[str, list[list]]:
+    """역과 마을의 글자를 묶음마다 나눈다. 묶음의 이름은 그 위치의 넓은 타일과 같다."""
+    groups = defaultdict(list)
+    for label in labels:
+        _, longitude, latitude, _ = label
+        groups[Tile.containing(longitude, latitude, FAR_ZOOM).name].append(label)
+    return dict(groups)
 
 
 def convert_tile(tile_data: bytes, precisions: Mapping[Layer, Precision]) -> str:

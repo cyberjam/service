@@ -1,10 +1,9 @@
 """지도 글자를 만든다.
 
-행정구역은 labels.json 에 모두 넣고, 수가 많은 역과 마을은 상세 타일 묶음에 나눠 넣는다.
+행정구역은 labels.json 에 모두 넣고, 수가 많은 역과 마을은 base_map_tiles 가 상세 타일의
+묶음에 나눠 넣는다.
 """
 
-import math
-from collections import defaultdict
 from enum import IntEnum
 
 import pandas as pd
@@ -12,16 +11,13 @@ import pandas as pd
 from tools.sources import Sources
 
 from .points import read_divisions, read_stations
-from .positions import Position, round_position
+from .positions import round_position
 from .regions import Region, Regions
 
 # 읍·면은 행정구역의 글자가 이미 있고, 통·반은 지도에 적기에 너무 작다.
 VILLAGE_CATEGORIES = ("village", "hamlet", "microhood")
 # '국립5.18민주묘지 참배광장'처럼 긴 이름은 다른 글자를 가린다.
 MAX_VILLAGE_NAME_LENGTH = 8
-
-# 상세 타일 묶음 하나는 줌 8의 타일 하나를 덮는다.
-BUNDLE_ZOOM = 8
 
 
 class LabelKind(IntEnum):
@@ -54,16 +50,13 @@ def to_label(region: Region, kind: LabelKind) -> list:
     return [region.name, *region.label_position, kind]
 
 
-def collect_near_labels(sources: Sources) -> dict[str, list[list]]:
-    """상세 타일 묶음의 이름('218_99')마다 역과 마을의 [이름, 경도, 위도, 종류]."""
-    stations = read_stations(sources)
+def make_near_labels(sources: Sources) -> list[list]:
+    """역과 마을의 [이름, 경도, 위도, 종류]."""
     villages = select_villages(read_divisions(sources))
-    bundles = defaultdict(list)
-    for points, kind in ((stations, LabelKind.STATION), (villages, LabelKind.VILLAGE)):
-        for point in points.itertuples():
-            position = round_position(point.x, point.y)
-            bundles[find_bundle(position)].append([point.name, *position, kind])
-    return dict(bundles)
+    return [
+        *label_points(read_stations(sources), LabelKind.STATION),
+        *label_points(villages, LabelKind.VILLAGE),
+    ]
 
 
 def select_villages(divisions: pd.DataFrame) -> pd.DataFrame:
@@ -73,10 +66,9 @@ def select_villages(divisions: pd.DataFrame) -> pd.DataFrame:
     return divisions[is_village & is_short].drop_duplicates(["district", "name"])
 
 
-def find_bundle(position: Position) -> str:
-    """위치를 덮는 상세 타일 묶음의 이름."""
-    longitude, latitude = position
-    mercator_y = (1 - math.asinh(math.tan(math.radians(latitude))) / math.pi) / 2
-    tile_count = 2**BUNDLE_ZOOM
-    column = int((longitude + 180) / 360 * tile_count)
-    return f"{column}_{int(mercator_y * tile_count)}"
+def label_points(points: pd.DataFrame, kind: LabelKind) -> list[list]:
+    """지점마다 글자 하나."""
+    return [
+        [point.name, *round_position(point.x, point.y), kind]
+        for point in points.itertuples()
+    ]

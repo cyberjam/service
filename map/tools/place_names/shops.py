@@ -7,18 +7,10 @@ from collections.abc import Collection, Sequence
 import numpy as np
 import pandas as pd
 
-from tools.sources import Layer, Sources
+from tools.sources import PLACES, Sources
 
 from .points import read_points
 from .positions import Position, round_position
-
-# 점은 bbox 의 모서리가 곧 좌표다. confidence 는 실제로 있는 상호일 가능성(0~1)이다.
-SHOPS = Layer(
-    "shops",
-    "theme=places/type=place",
-    "bbox.xmin AS x, bbox.ymin AS y",
-    "confidence > 0.25 AND coalesce(addresses[1].country, 'KR') = 'KR'",
-)
 
 # 상호가 이보다 적으면 가운데가 한쪽 마을로 치우친다.
 MIN_SHOPS = 8
@@ -64,4 +56,4 @@ class Shops:
 
 def read_shops(sources: Sources) -> Shops:
     """전국의 상호를 읽는다."""
-    return Shops(read_points(sources, SHOPS))
+    return Shops(read_points(sources, PLACES))

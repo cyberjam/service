@@ -4,12 +4,19 @@
 
 | 도구 | 만드는 파일 | 내용 |
 |---|---|---|
-| `geocoding_reference` | `ref/` | 지오코딩 참조 자료. 발견 장소 문구를 좌표로 바꿀 때 조회하는 지명, 도로, 주소, 시설 |
+| `geocoding_reference` | `ref/` | 지오코딩 기준 데이터. 발견 장소 문구를 좌표로 바꿀 때 조회하는 지명, 도로, 주소, 시설 |
 | `base_map_tiles` | `site/static/base/far.json`, `near/` | 지도 바탕의 물, 숲, 도로, 철도, 행정구역 경계. `near/` 에는 역과 마을 이름도 있다 |
 | `place_names` | `site/static/base/labels.json`, `places.json`, `regions.json` | 행정구역의 지도 글자, 실종 위치 검색에 쓰는 지명, 시·군·구 목록 |
 | `train_face_classifier` | `pipeline/models/human_face_classifier.onnx` | 사람 얼굴 분류 모델. 준비와 실행 방법은 파일 첫머리에 있다 |
 
-`sources.py` 는 원자료를 받는 공통 모듈입니다. 아래 내용은 `train_face_classifier` 를 뺀 세 도구에 해당합니다.
+아래 내용은 `train_face_classifier` 를 뺀 세 도구에 해당합니다. 세 도구는 다음 모듈을 함께 씁니다.
+
+| 모듈 | 역할 |
+|---|---|
+| `sources.py` | 행정구역 경계와 Overture 자료의 배포본, 받을 범위와 열 |
+| `downloads.py` | 파일을 한 번만 받아 보관 |
+| `areas.py` | 지점이 있는 구역과 구역의 중심 계산 |
+| `command_line.py` | 원자료 폴더와 결과 폴더를 지정하는 명령줄 인수 |
 
 ## 실행
 
@@ -25,7 +32,8 @@ python -m tools.base_map_tiles ~/map-sources
 python -m tools.place_names ~/map-sources
 ```
 
-- `~/map-sources` 는 원자료(약 100MB)를 받아 둘 폴더입니다. 저장소 밖에 둡니다. 이미 받은 파일은 다시 받지 않습니다.
+- `~/map-sources` 는 원자료(약 140MB)를 받아 둘 폴더입니다. 저장소 밖에 둡니다. 이미 받은 파일은 다시 받지 않으므로, `sources.py` 의 열이나 조건을 고쳤으면 그 파일을 지우고 실행합니다.
+- 처음에는 내려받기를 포함해 세 도구에 5분 안팎이 걸립니다.
 - `place_names` 는 `near/` 의 파일 목록을 `regions.json` 에 적으므로 `base_map_tiles` 다음에 실행합니다.
 - 결과는 저장소의 파일을 덮어씁니다. 다른 폴더에 쓰려면 `--output` 을 지정합니다. `base_map_tiles` 와 `place_names` 에는 같은 폴더를 지정합니다.
 
@@ -37,19 +45,21 @@ python -m tools.place_names ~/map-sources
 | [Overture Maps](https://docs.overturemaps.org/release-calendar/) | 역, 마을, 도로, 시설, 상호 | Releases 페이지의 Current release |
 | [OpenFreeMap](https://openfreemap.org) | 지도 바탕 타일 | 지정하지 않아도 최신 배포본을 받는다 |
 
-새 배포본으로 만들 때는 `sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 결과와 함께 커밋합니다. 저장소의 자료를 어느 배포본으로 만들었는지 이 두 값으로 알 수 있습니다. Overture 는 배포본을 60일만 보관하므로 지난 배포본은 다시 받을 수 없습니다.
+새 배포본으로 만들 때는 `sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 결과와 함께 커밋합니다. 저장소의 자료를 어느 배포본으로 만들었는지 이 두 값으로 알 수 있습니다. `ref/README.md` 에 적은 배포본, 건수, 제공자별 라이선스도 함께 확인합니다.
+
+Overture 는 배포본을 60일만 보관하므로 지난 배포본은 다시 받을 수 없습니다.
 
 출처 표시와 이용 조건은 [map/README.md](../README.md#데이터-출처와-라이선스)에 있습니다.
 
 ## 확인
 
 ```bash
-python -m pytest pipeline/tests tools/tests
-npm test
+python -m pytest
+npm test                                                      # Node.js 22 이상
 python -m pipeline.sample && python -m http.server -d dist    # http://localhost:8000
 ```
 
-- `npm test` 의 지명 검색 테스트는 실제 `places.json` 을 사용합니다. 지명이 바뀌어 실패하면 검색 결과가 맞는지 확인하고 테스트의 기대값을 고칩니다.
+- 지오코딩 테스트(`pipeline/tests/test_geocode.py`)와 지명 검색 테스트(`tests/unit/placeSearch.test.js`)는 다시 만든 자료를 그대로 사용합니다. 지명이 바뀌어 실패하면 결과가 맞는지 확인하고 테스트의 기대값을 고칩니다.
 - 화면에서 지도 바탕, 지도 글자, 실종 위치 검색을 확인합니다.
 - `git diff --stat` 으로 바뀐 양을 확인합니다. 배포본만 바꿨는데 대부분이 바뀌거나 크게 줄었으면 원자료의 형식이 바뀐 것일 수 있습니다.
 
@@ -77,11 +87,11 @@ admdongkor README 의 '파일 버젼' 목록에서 `BOUNDARY_VERSION` 뒤에 추
 | | `PROVINCE_KIND` | '특별자치도'처럼 시·도 이름에 붙는 말이 새로 생겼을 때 추가한다 |
 | `pipeline/sample.py` | `Town` 목록 | 예시 공고의 관할 이름 |
 
-광역시가 도와 통합되면 시 전체를 가리키는 지명이 없어집니다. 옛 광주광역시는 '전남광주 광주'라는 이름을 따로 만들어 계속 검색되게 했습니다. 이 이름과 소속 자치구는 `tools/place_names/regions.py` 의 `GWANGJU_NAME`, `GWANGJU_DISTRICTS` 와 `site/static/js/domain/gwangju.js` 에 똑같이 적습니다. 다른 광역시가 통합돼도 같은 방법을 씁니다.
+광역시가 도와 통합되면 시 전체를 가리키는 지명이 없어집니다. 옛 광주광역시는 '전남광주 광주'라는 이름을 따로 만들어 계속 검색되게 했습니다. 이 이름과 소속 자치구는 `tools/place_names/regions.py` 의 `FORMER_CITIES` 와 `site/static/js/domain/gwangju.js` 에 똑같이 적습니다. 다른 광역시가 통합돼도 같은 방법을 씁니다.
 
 ### 3. 자료 다시 만들기
 
-`sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 세 도구를 차례로 실행합니다. `place_names` 는 없어진 시·군·구와 새로 생긴 시·군·구를 출력합니다. 표와 자료의 이름이 어긋나지 않게 한 PR 에서 함께 바꿉니다.
+`sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 세 도구를 차례로 실행합니다. `place_names` 는 덮어쓸 `regions.json` 과 비교해 없어진 시·군·구와 새로 생긴 시·군·구를 출력합니다. 다시 실행하면 이미 바뀐 파일과 비교하므로 처음 출력한 목록을 남겨 둡니다. 표와 자료의 이름이 어긋나지 않게 한 PR 에서 함께 바꿉니다.
 
 ### 4. 시·군·구 별칭 수정
 

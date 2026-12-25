@@ -1,7 +1,6 @@
 """시·도, 시·군·구, 읍·면·동의 이름과 위치. 행정구역이 개편되면 이 파일의 표를 고친다."""
 
 import math
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -10,6 +9,8 @@ import geopandas as gpd
 import pandas as pd
 import shapely
 
+from pipeline.geocoding.regions import split_ward
+from tools.areas import find_center, join_areas
 from tools.sources import Sources
 
 from .positions import Position, round_position
@@ -37,16 +38,17 @@ SHORT_PROVINCES = {
 # 전체를 하나의 지명으로 검색하는 시·도. 나머지는 넓어서 시·군·구를 고르게 한다.
 SEARCHABLE_PROVINCES = ("서울", "부산", "대구", "인천", "대전", "울산", "세종", "제주")
 
-# 전남과 통합되면서 시 전체의 이름이 없어진 옛 광주광역시.
-# site/static/js/domain/gwangju.js 와 같아야 한다.
-GWANGJU_NAME = "전남광주 광주"
-GWANGJU_DISTRICTS = (
-    "전남광주 동구",
-    "전남광주 서구",
-    "전남광주 남구",
-    "전남광주 북구",
-    "전남광주 광산구",
-)
+# 도와 통합되면서 시 전체의 이름이 없어진 옛 광역시. 검색할 이름과 소속 자치구다.
+# 광주는 site/static/js/domain/gwangju.js 와 같아야 한다.
+FORMER_CITIES = {
+    "전남광주 광주": (
+        "전남광주 동구",
+        "전남광주 서구",
+        "전남광주 남구",
+        "전남광주 북구",
+        "전남광주 광산구",
+    ),
+}
 
 # 거리와 넓이를 미터로 재는 한국 표준 좌표계
 KOREA_CRS = "EPSG:5179"
@@ -127,7 +129,8 @@ def shorten_province(province: str) -> str:
 
 def separate_ward(district: str) -> str:
     """일반구를 띄어 쓴다. '수원시장안구' → '수원시 장안구'"""
-    return re.sub("^(.+?시)(.+구)$", r"\1 \2", district)
+    city, ward = split_ward(district)
+    return district if city == ward else f"{city} {ward}"
 
 
 def find_parent(full_name: str) -> str:
@@ -136,22 +139,17 @@ def find_parent(full_name: str) -> str:
 
 
 def find_label_position(shape: shapely.Geometry) -> Position:
-    """가장 넓은 땅의 무게중심. 땅 밖이면 땅 안의 한 점을 쓴다."""
+    """가장 넓은 땅의 중심."""
     mainland = max(shapely.get_parts(shape), key=shapely.area)
-    center = mainland.centroid
-    point = center if mainland.contains(center) else mainland.representative_point()
-    return round_position(point.x, point.y)
+    center = find_center(mainland)
+    return round_position(center.x, center.y)
 
 
 def assign_regions(points: pd.DataFrame, towns: gpd.GeoDataFrame) -> pd.DataFrame:
     """지점이 있는 읍·면·동(town)과 시·군·구(district)를 붙인다. 국외 지점은 빠진다."""
     names = name_regions(towns)
     areas = towns[["geometry"]].assign(town=names, district=names.map(find_parent))
-    geometry = gpd.points_from_xy(points["x"], points["y"], crs=towns.crs)
-    located = gpd.sjoin(
-        gpd.GeoDataFrame(points, geometry=geometry), areas, predicate="within"
-    )
-    return pd.DataFrame(located.drop(columns=["geometry", "index_right"]))
+    return join_areas(points, areas)
 
 
 def group_districts(districts: list[Region]) -> dict[str, list[Region]]:
@@ -164,7 +162,9 @@ def group_districts(districts: list[Region]) -> dict[str, list[Region]]:
         elif wards:
             groups[f"{province} {city}"].append(district)
     by_name = {district.full_name: district for district in districts}
-    return {**groups, GWANGJU_NAME: [by_name[name] for name in GWANGJU_DISTRICTS]}
+    for city, district_names in FORMER_CITIES.items():
+        groups[city] = [by_name[name] for name in district_names]
+    return dict(groups)
 
 
 def to_radius_km(area: float) -> float:

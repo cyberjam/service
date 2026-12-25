@@ -71,6 +71,7 @@ class Samples(NamedTuple):
     sources: np.ndarray
 
     def pick(self, chosen: np.ndarray) -> Self:
+        """고른 후보만 남긴다."""
         return self._make(part[chosen] for part in self)
 
     def in_fold(self, fold: int) -> np.ndarray:
@@ -80,10 +81,12 @@ class Samples(NamedTuple):
 
 @cache
 def load_detector() -> face_models.CandidateDetector:
+    """얼굴 후보를 찾는 모델. 프로세스마다 한 번만 읽는다."""
     return face_models.CandidateDetector(MODEL_DIR)
 
 
 def crop(photo: Image.Image, face: Box) -> np.ndarray:
+    """얼굴 후보를 저장할 넓이와 크기로 자른다."""
     return np.asarray(face_models.crop_face(photo, face, STORED_RATIO, STORED_SIDE))
 
 
@@ -217,7 +220,8 @@ def score(model: nn.Module, images: np.ndarray) -> np.ndarray:
 
 def cross_validate(humans: Samples, animals: Samples) -> None:
     """학습에 쓰지 않은 사람과 보호소로 시험해 문턱별 실수를 출력한다."""
-    human_scores, animal_scores = (np.empty(len(s.images)) for s in (humans, animals))
+    human_scores = np.empty(len(humans.images))
+    animal_scores = np.empty(len(animals.images))
     for fold in range(FOLDS):
         unseen_humans, unseen_animals = humans.in_fold(fold), animals.in_fold(fold)
         model = train(humans.pick(~unseen_humans), animals.pick(~unseen_animals))
@@ -230,11 +234,13 @@ def cross_validate(humans: Samples, animals: Samples) -> None:
 
 
 def export(model: nn.Module, path: Path) -> None:
+    """학습한 모델을 ONNX 파일로 저장한다."""
     example = torch.zeros(2 * len(CROP_RATIOS), 3, CROP_SIDE, CROP_SIDE)
     torch.onnx.export(model, example, path, dynamo=False)
 
 
 def main() -> None:
+    """명령줄 인수를 읽고 모델을 학습한다. 교차검증 결과를 출력한다."""
     parser = argparse.ArgumentParser(description="사람 얼굴 분류 모델 학습")
     parser.add_argument("humans", type=Path, help="FairFace parquet 파일")
     parser.add_argument("animals", type=Path, help="보호소 사진 폴더")

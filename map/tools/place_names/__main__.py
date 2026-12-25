@@ -7,30 +7,23 @@
 - regions.json: 시·군·구 목록, 상세 타일 묶음 목록
 """
 
-import argparse
 import json
 from pathlib import Path
 
-from pipeline.settings import MAP_DIRECTORY
 from pipeline.site_builder import read_json, write_json
-from tools.sources import Sources, add_source_options
+from tools.command_line import BASE_DIRECTORY, read_folders
+from tools.downloads import Downloads
+from tools.sources import Sources
 
 from .labels import make_region_labels
 from .places import make_places
 from .regions import read_regions
 
-BASE_DIRECTORY = MAP_DIRECTORY / "site" / "static" / "base"
-
 
 def main() -> None:
-    """명령행 인수를 읽고 지명 파일을 만든다."""
-    parser = argparse.ArgumentParser(description="지도 글자와 지명 사전을 다시 만든다")
-    add_source_options(parser)
-    parser.add_argument(
-        "--output", type=Path, default=BASE_DIRECTORY, help="결과를 쓸 폴더"
-    )
-    options = parser.parse_args()
-    build(Sources.from_options(options), options.output)
+    """명령줄 인수를 읽고 지명 파일을 만든다."""
+    folders = read_folders("지도 글자와 지명 사전을 다시 만든다", BASE_DIRECTORY)
+    build(Sources(Downloads(folders.downloads)), folders.output)
 
 
 def build(sources: Sources, output: Path) -> None:
@@ -50,7 +43,9 @@ def list_bundles(directory: Path) -> list[str]:
     """base_map_tiles 가 만들어 둔 상세 타일 묶음의 이름."""
     bundles = sorted(path.stem for path in directory.glob("*.json"))
     if not bundles:
-        raise FileNotFoundError(f"{directory} 에 타일이 없습니다. 먼저 만드세요.")
+        raise FileNotFoundError(
+            f"{directory} 에 타일이 없습니다. tools.base_map_tiles 를 먼저 실행하세요."
+        )
     return bundles
 
 
