@@ -1,6 +1,7 @@
+import { ClosedNotice } from './closedNotice.js';
 import { shortenRegion } from './korean.js';
-import { Notice } from './notice.js';
 import { toDistrictName } from './place.js';
+import { ProtectedNotice } from './protectedNotice.js';
 
 const isJeju = (district) => district.startsWith('제주');
 
@@ -35,7 +36,7 @@ export class NoticeCatalog {
     this.#shelters = core.shelters;
     this.#loadMoreRecords = loadMoreRecords;
     this.notices = core.notices
-      .map((record) => this.#toNotice(record))
+      .map((record) => new ProtectedNotice(record, this.#referencesOf(record)))
       .sort(compareForDisplay);
     this.#noticeIds = new Set(this.notices.map(({ id }) => id));
   }
@@ -60,7 +61,9 @@ export class NoticeCatalog {
   async #fetchMore() {
     const { closed, officialShelters } = await this.#loadMoreRecords();
     return {
-      closedNotices: closed.map((record) => this.#toNotice(record)),
+      closedNotices: closed.map(
+        (record) => new ClosedNotice(record, this.#referencesOf(record)),
+      ),
       officialShelters: officialShelters.map(({ district, name, tel }) => ({
         districtKey: toDistrictKey(district),
         name,
@@ -69,11 +72,12 @@ export class NoticeCatalog {
     };
   }
 
-  #toNotice(record) {
-    return new Notice(record, {
+  /** 순번으로 적힌 보호소를 찾고, 표기가 여러 가지인 관할 이름을 통일한다 */
+  #referencesOf(record) {
+    return {
       shelter: this.#shelters[record.shelter],
       districtKey: this.#districtKeyOf(record),
-    });
+    };
   }
 
   /** 제주 공고는 관할이 도 단위로만 적힌 것이 있어 발견 위치로 시를 정한다 */

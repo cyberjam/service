@@ -38,13 +38,13 @@ const reorganizedQuestion = (formerName) => {
  * @property {PlaceEntry[]} places  정확도 순
  * @property {string} matchedName  places 를 찾는 데 사용한 이름
  * @property {string} question  확실하지 않아 사용자의 선택이 필요할 때의 안내문
- * @property {string} notice  선택한 뒤 표시할 알림
+ * @property {string} message  선택한 뒤 표시할 알림
  */
 const createResult = (places, details = {}) => ({
   places: places.slice(0, MAX_RESULTS),
   matchedName: '',
   question: '',
-  notice: '',
+  message: '',
   ...details,
 });
 
@@ -133,8 +133,8 @@ const listSuccessors = (placeIndex, query, former) => {
   if (places.length > 1 || !isDistrictOnly) {
     return createResult(places, { question: reorganizedQuestion(formerName) });
   }
-  const notice = `행정구역 개편: ${formerName} → ${places[0].name}`;
-  return createResult(places, { notice });
+  const message = `행정구역 개편: ${formerName} → ${places[0].name}`;
+  return createResult(places, { message });
 };
 
 const findReorganized = (placeIndex, query) => {

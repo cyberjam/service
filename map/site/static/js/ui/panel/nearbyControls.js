@@ -1,13 +1,10 @@
 import { LARGEST_RADIUS_KM, RADIUS_STEPS_KM } from '../../config.js';
-import {
-  missingConditionText,
-  reviewButtonLabel,
-} from '../../domain/statusText.js';
 import { ChoiceGroup } from './choiceGroup.js';
 import { LostDaySelect } from './lostDaySelect.js';
 import { SPECIES_CHOICES } from './speciesChoices.js';
+import { missingConditionText, reviewButtonLabel } from './statusText.js';
 
-/** 폭을 아끼려고 단위는 마지막 버튼에만 붙인다. '3 5 10 30km' */
+/** 폭을 아끼려고 단위는 마지막 버튼에만 붙인다 */
 const RADIUS_CHOICES = RADIUS_STEPS_KM.map((radiusKm) => ({
   value: radiusKm,
   label: radiusKm === LARGEST_RADIUS_KM ? `${radiusKm}km` : `${radiusKm}`,

@@ -1,5 +1,6 @@
 /** 핀 하나에 표시할 내용을 계산한다. 화면은 바꾸지 않는다 */
 import { formatNumber } from '../domain/korean.js';
+import { DEADLINE_LEVEL } from '../domain/protectedNotice.js';
 import { VERDICT } from '../domain/verdict.js';
 
 /** 많이 모인 핀일수록 크게 그린다 */
@@ -15,11 +16,11 @@ const pinSizeFor = (count) =>
 
 /**
  * 공고 종료가 임박했거나 이미 종료된 핀을 구분하는 CSS 클래스
- * @param {{ level: string }} deadline  Notice.deadline() 의 결과
+ * @param {{ level: string }} deadline  ProtectedNotice.deadline() 의 결과
  */
 export const deadlineClasses = ({ level }) => ({
-  urgent: level === 'urgent',
-  ended: level === 'ended',
+  urgent: level === DEADLINE_LEVEL.URGENT,
+  ended: level === DEADLINE_LEVEL.ENDED,
 });
 
 const describeSingle = (notice, selectedNotice) => {
@@ -66,7 +67,7 @@ const memberClasses = (notices, finder) => {
 
 /**
  * @param {NoticeCluster} cluster
- * @param {{ finder: NoticeFinder, selectedNotice: Notice|null }} context
+ * @param {{ finder: NoticeFinder, selectedNotice: ProtectedNotice|null }} context
  *   selectedNotice 는 상세 화면에 열린 공고
  */
 export const describePin = (cluster, { finder, selectedNotice }) => {

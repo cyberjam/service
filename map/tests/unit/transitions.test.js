@@ -4,7 +4,12 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
 import { VERDICT } from '../../site/static/js/domain/verdict.js';
 import {
+  fromShareHash,
+  toShareHash,
+} from '../../site/static/js/state/shareLink.js';
+import {
   acknowledgeNotice,
+  applySharedSearch,
   clearFilters,
   clearRejected,
   recordVerdict,
@@ -21,23 +26,82 @@ import {
   YEONNAM,
 } from './support/fixtures.js';
 
-beforeEach(freezeToday);
-afterEach(() => mock.timers.reset());
+/** 연남동에서 약 1km 떨어진 다른 위치 */
+const NEXT_TOWN = { ...YEONNAM, name: '옆 동네', lat: YEONNAM.lat + 0.009 };
 
-test('다음 방문에서 그사이 올라온 공고만 신규가 된다', () => {
+/** 연남동을 지정한 뒤 공고가 한 건 더 올라온 상황 */
+const createNextVisit = () => {
   const known = createRecord();
   const added = createRecord();
   const firstVisit = createCatalog([known]);
   const saved = createState(selectPlace(firstVisit, createState(), YEONNAM));
+  const catalog = createCatalog([known, added]);
+  const newIdsAfter = (changes) =>
+    new NoticeFinder(catalog, { ...saved, ...changes })
+      .newOnes()
+      .map(({ id }) => id);
+  return { catalog, saved, added, newIdsAfter };
+};
 
-  const nextVisit = createCatalog([known, added]);
-  const resumed = { ...saved, ...resumeVisit(nextVisit, saved) };
-  const newIds = (state) =>
-    new NoticeFinder(nextVisit, state).newOnes().map(({ id }) => id);
+/** 이 상태의 주소를 북마크하거나 공유했다가 다시 연 것 */
+const reopenLink = (state) => fromShareHash(toShareHash(createState(state)));
 
-  assert.deepEqual(newIds(resumed), [added.id]);
-  const afterSeen = { ...resumed, ...acknowledgeNotice(resumed, added) };
-  assert.deepEqual(newIds(afterSeen), []);
+beforeEach(freezeToday);
+afterEach(() => mock.timers.reset());
+
+test('다음 방문에서 그사이 올라온 공고만 신규가 된다', () => {
+  const { catalog, saved, added, newIdsAfter } = createNextVisit();
+  const resumed = resumeVisit(catalog, saved);
+  assert.deepEqual(newIdsAfter(resumed), [added.id]);
+
+  const seen = acknowledgeNotice({ ...saved, ...resumed }, added);
+  assert.deepEqual(newIdsAfter(seen), []);
+});
+
+test('같은 위치를 다시 지정하거나 링크로 열어도 신규 표시가 남는다', () => {
+  const { catalog, saved, added, newIdsAfter } = createNextVisit();
+  const select = (place) => selectPlace(catalog, saved, place);
+  const open = (state) => applySharedSearch(catalog, saved, reopenLink(state));
+
+  assert.deepEqual(newIdsAfter(select(YEONNAM)), [added.id]);
+  assert.deepEqual(
+    newIdsAfter(open({ place: YEONNAM, preferredRadiusKm: 5 })),
+    [added.id],
+  );
+  assert.deepEqual(newIdsAfter(select(NEXT_TOWN)), []);
+  assert.deepEqual(newIdsAfter(open({ place: NEXT_TOWN })), []);
+});
+
+test('위치가 같은 링크는 담긴 조건만 바꾸고, 위치가 다르면 모두 바꾼다', () => {
+  const saved = createState({
+    place: YEONNAM,
+    species: 'dog',
+    lostDay: '20261224',
+    appearance: { color: 'white', size: 'small' },
+  });
+  const open = (link) => {
+    const changes = applySharedSearch(
+      createCatalog([]),
+      saved,
+      reopenLink(link),
+    );
+    const { species, lostDay, appearance } = { ...saved, ...changes };
+    return [species, lostDay, appearance.color, appearance.size];
+  };
+
+  assert.deepEqual(open({ place: YEONNAM }), [
+    'dog',
+    '20261224',
+    'white',
+    'small',
+  ]);
+  assert.deepEqual(open({ place: YEONNAM, species: 'cat' }), [
+    'cat',
+    '20261224',
+    'white',
+    '',
+  ]);
+  assert.deepEqual(open({ place: NEXT_TOWN }), [null, '', '', '']);
 });
 
 test('목록에서 사라진 공고는 기억에서 지운다', () => {
@@ -62,12 +126,21 @@ test('종류를 바꾸면 품종 조건을 지우고, 고양이는 크기 조건
   assert.equal(all.appearance.color, '');
 });
 
-test('직접 고른 반경은 지명의 크기보다 우선한다', () => {
-  const state = createState({ place: { ...YEONNAM, radiusKm: 8 } });
-  const changes = selectRadius(state, 3);
-  assert.equal(changes.radiusKm, 3);
-  assert.equal(changes.preferredRadiusKm, 3);
-  assert.equal(changes.place.radiusKm, 0);
+test('직접 선택한 반경은 실종 위치를 바꾸기 전까지 지명의 크기보다 우선한다', () => {
+  const catalog = createCatalog([createRecord()]);
+  const place = { ...YEONNAM, sizeKm: 6 };
+  const apply = (state, changes) => ({ ...state, ...changes });
+
+  const selected = createState(selectPlace(catalog, createState(), place));
+  assert.equal(selected.radiusKm, 10);
+  const chosen = apply(selected, selectRadius(3));
+  assert.equal(chosen.radiusKm, 3);
+  const filtered = apply(chosen, selectSpecies(catalog, chosen, 'dog'));
+  assert.equal(filtered.radiusKm, 3);
+
+  const moved = apply(chosen, selectPlace(catalog, chosen, place));
+  assert.equal(moved.preferredRadiusKm, 3);
+  assert.equal(moved.radiusKm, 10);
 });
 
 test('응답을 기록하고 지운다', () => {

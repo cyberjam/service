@@ -33,7 +33,8 @@ const createApp = (notices, { place = null, isInView = () => true } = {}) => ({
   },
   finder: { listed: () => notices },
   mapView: { contains: isInView },
-  pins: { render: mock.fn(), showBubble: mock.fn() },
+  pins: { showBubble: mock.fn() },
+  renderPins: mock.fn(),
   statusPanel: { render: mock.fn() },
 });
 
@@ -48,15 +49,15 @@ const visibleAmong = (replay, notices) =>
 const bubbledNotices = ({ pins }) =>
   pins.showBubble.mock.calls.map(({ arguments: [notice] }) => notice);
 
-const lastPinAnimation = ({ pins }) =>
-  pins.render.mock.calls.at(-1).arguments[0];
+const lastPinAnimation = ({ renderPins }) =>
+  renderPins.mock.calls.at(-1).arguments[0];
 
 const repeat = (value, times) => Array(times).fill(value);
 
 /** 인트로를 끝까지 보며 단계마다 함께 보여 준 공고 수와 걸린 시간을 모은다 */
 const watchIntro = ({ app, replay }) => {
   const shownCounts = [];
-  app.pins.render.mock.mockImplementation(() =>
+  app.renderPins.mock.mockImplementation(() =>
     shownCounts.push(replay.introCount),
   );
   replay.startIntro();
@@ -295,6 +296,6 @@ test('끝낼 것이 없으면 화면을 다시 그리지 않는다', () => {
   const { app, replay } = createReplay([]);
   replay.pause();
   replay.end();
-  assert.equal(app.pins.render.mock.callCount(), 0);
+  assert.equal(app.renderPins.mock.callCount(), 0);
   assert.equal(app.statusPanel.render.mock.callCount(), 0);
 });

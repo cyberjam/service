@@ -7,7 +7,7 @@
 export const GWANGJU_METROPOLIS = '광주!';
 
 /** 지명 자료의 시·도 이름과 입력 가능한 이름 */
-const PROVINCE_NAMES = {
+export const PROVINCE_NAMES = {
   서울: ['서울', '서울시', '서울특별시'],
   부산: ['부산', '부산시', '부산광역시'],
   대구: ['대구', '대구시', '대구광역시'],

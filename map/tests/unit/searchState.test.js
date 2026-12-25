@@ -14,7 +14,8 @@ test('저장된 상태를 그대로 되살린다', () => {
     species: 'dog',
     radiusKm: 30,
     preferredRadiusKm: 30,
-    appearance: { color: 'white' },
+    isRadiusChosen: true,
+    appearance: { color: 'white', breed: '시바' },
     verdicts: { 1: 'rejected', 2: 'held' },
     knownNoticeIds: ['1', '2'],
   });
@@ -48,6 +49,24 @@ test('허용하지 않는 값은 기본값으로 바꾼다', () => {
   assert.equal(restored.species, null);
   assert.equal(restored.preferredRadiusKm, 10);
   assert.deepEqual(restored.verdicts, { 2: 'held' });
+});
+
+test('선택지에 없는 외형 조건은 지우고 나머지는 되살린다', () => {
+  const appearance = {
+    color: 'calico',
+    size: 'middle',
+    age: 3,
+    sex: 'unknown',
+    breed: '시바',
+  };
+  const restored = restoreState({ place: YEONNAM, appearance });
+  assert.deepEqual(restored.appearance, {
+    color: 'calico',
+    size: '',
+    age: '',
+    sex: '',
+    breed: '시바',
+  });
 });
 
 test('한국 밖의 좌표는 실종 위치로 받지 않는다', () => {

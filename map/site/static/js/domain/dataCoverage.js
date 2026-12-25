@@ -5,9 +5,8 @@ import {
   hoursSince,
   today,
 } from './dates.js';
+import { STALE_AFTER_HOURS } from './refreshSchedule.js';
 
-/** 야간에는 약 10시간 갱신하지 않는다. 이보다 오래되면 갱신이 멈춘 것으로 본다 */
-const STALE_AFTER_HOURS = 14;
 const JUST_LOST_DAYS = 1;
 
 /** 수집한 공고의 기간과 실종일의 관계 */

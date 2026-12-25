@@ -1,16 +1,12 @@
 /** 보호 종료 동물 구역. 실종 동물이 이미 입양되거나 방사됐을 가능성을 확인하게 한다 */
 import { OFFICIAL_LINKS } from '../../config.js';
 import { button, element, externalLink, setChildren } from '../dom.js';
-import {
-  describeClosedNotices,
-  describeOutcome,
-  isReturned,
-} from './guideClosedText.js';
+import { describeClosedNotices, describeOutcome } from './guideClosedText.js';
 
-/** 외형이 비슷하고 가까운 순서 */
+/** 외형이 비슷하고 가까운 순서. 소유자가 찾아간 동물은 우리 아이일 수 없어 뺀다 */
 const findUnreturned = (notices, finder) =>
   notices
-    .filter((notice) => !isReturned(notice))
+    .filter(({ isReturned }) => !isReturned)
     .sort(
       (a, b) =>
         finder.similarityOf(b) - finder.similarityOf(a) ||

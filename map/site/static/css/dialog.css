@@ -94,7 +94,19 @@ dialog::backdrop {
 .about {
   display: grid;
   gap: 14px;
-  padding: 20px 22px 24px;
+  padding: 0 22px 24px;
+}
+
+/* 내용이 길어도 닫는 방법이 항상 보이게 한다 */
+.about-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -12px;
+  padding: 10px 0 4px;
+  background: var(--color-surface);
 }
 
 .about h2 {
@@ -114,11 +126,4 @@ dialog::backdrop {
 
 .about a {
   color: var(--color-accent-text);
-}
-
-.about button {
-  min-height: 48px;
-  border-radius: var(--radius-box);
-  background: var(--color-surface-soft);
-  font-weight: 700;
 }

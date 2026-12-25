@@ -1,4 +1,5 @@
 /** 카드의 사진 영역: 크게 보기, 사진이 없거나 가림 처리한 공고의 안내 */
+import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 import { button, element, isActivationKey, setChildren } from '../dom.js';
 import { icon } from '../icons.js';
 import { describeDaysLeft } from './noticeText.js';
@@ -7,18 +8,21 @@ import { PhotoRoll } from './photoRoll.js';
 
 const CLOSE_ICON_SIZE = 22;
 
-const DEADLINE_CLASS = { ended: 'ended', urgent: 'urgent', normal: '' };
+const MISSING_PHOTO_MESSAGE =
+  '사진을 불러올 수 없는 공고예요. 외형은 보호소에 문의하세요.';
+const GRAPHIC_PHOTO_MESSAGE = '부상·질병이 노출된 사진이에요.';
+
+const DEADLINE_CLASS = {
+  [DEADLINE_LEVEL.ENDED]: 'ended',
+  [DEADLINE_LEVEL.URGENT]: 'urgent',
+  [DEADLINE_LEVEL.NORMAL]: '',
+};
 
 const createDeadlineLabel = (notice) => {
   const { level } = notice.deadline();
   const className = `deadline ${DEADLINE_CLASS[level]}`;
   return element('span', className, describeDaysLeft(notice));
 };
-
-const createMissingPhotoMessage = ({ name, tel }) =>
-  createPhotoMessage(
-    `사진을 불러올 수 없는 공고예요. 외형은 보호소에 문의하세요. ${name} ${tel}`,
-  );
 
 export class PhotoViewer {
   #notice;
@@ -27,19 +31,23 @@ export class PhotoViewer {
 
   #onReveal;
 
+  #phoneNumber;
+
   /** 사진이 없거나 가려 둔 동안에는 null */
   #roll = null;
 
   /**
-   * @param {Notice} notice
+   * @param {ProtectedNotice} notice
    * @param {object} options
    * @param {boolean} options.isRevealed  가림 처리한 사진을 이미 보기로 했는지
    * @param {() => void} options.onReveal
+   * @param {HTMLElement} options.phoneNumber  사진이 없을 때 안내할 보호소 전화 링크
    */
-  constructor(notice, { isRevealed, onReveal }) {
+  constructor(notice, { isRevealed, onReveal, phoneNumber }) {
     this.#notice = notice;
     this.#isRevealed = isRevealed;
     this.#onReveal = onReveal;
+    this.#phoneNumber = phoneNumber;
     this.node = element('div', 'photo-viewer');
     this.node.addEventListener('click', (event) => this.#onClick(event));
     this.#render();
@@ -72,17 +80,15 @@ export class PhotoViewer {
   }
 
   #createContents() {
-    const { hasPhoto, hasGraphicPhoto, shelter } = this.#notice;
-    if (!hasPhoto) return [createMissingPhotoMessage(shelter)];
+    const { hasPhoto, hasGraphicPhoto } = this.#notice;
+    if (!hasPhoto) {
+      return [createPhotoMessage(MISSING_PHOTO_MESSAGE, this.#phoneNumber)];
+    }
     if (hasGraphicPhoto && !this.#isRevealed) {
-      return [this.#createGraphicPhotoMessage()];
+      const revealButton = button('', '사진 보기', () => this.#reveal());
+      return [createPhotoMessage(GRAPHIC_PHOTO_MESSAGE, revealButton)];
     }
     return this.#createGallery();
-  }
-
-  #createGraphicPhotoMessage() {
-    const revealButton = button('', '사진 보기', () => this.#reveal());
-    return createPhotoMessage('부상·질병이 노출된 사진이에요.', revealButton);
   }
 
   #reveal() {

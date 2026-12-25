@@ -1,8 +1,7 @@
 /** 공고를 시간순으로 보여 주는 두 가지 연출: 첫 화면의 신규 공고 소개(인트로)와 최근 2주 재생 */
 import { addDays, dayRange } from '../domain/dates.js';
 import { prefersReducedMotion } from './dom.js';
-
-const MODE = { IDLE: 'idle', INTRO: 'intro', PLAYBACK: 'playback' };
+import { REPLAY_MODE } from './replayMode.js';
 
 const PLAYBACK_DAYS = 14;
 const DAY_INTERVAL_MS = 1250;
@@ -54,7 +53,7 @@ const findFeaturedDay = (catalog, days) =>
 export class Replay {
   #app;
 
-  #mode = MODE.IDLE;
+  #mode = REPLAY_MODE.IDLE;
 
   #timer = null;
 
@@ -81,7 +80,7 @@ export class Replay {
 
   /** 재생 중이면 true, 일시정지했으면 false */
   get isPlaying() {
-    return this.#mode === MODE.PLAYBACK && this.#timer !== null;
+    return this.#mode === REPLAY_MODE.PLAYBACK && this.#timer !== null;
   }
 
   get dayIndex() {
@@ -104,7 +103,7 @@ export class Replay {
 
   /** 지금 지도에 표시할 차례가 된 공고인지 */
   isVisible(notice) {
-    return this.#mode === MODE.PLAYBACK
+    return this.#mode === REPLAY_MODE.PLAYBACK
       ? notice.noticeStart <= this.currentDay
       : !this.#waitingNotices.has(notice);
   }
@@ -114,7 +113,7 @@ export class Replay {
     if (this.#app.state.place || prefersReducedMotion()) return;
     const notices = this.#noticesStartedOn(this.featuredDay);
     if (notices.length === 0) return;
-    this.#mode = MODE.INTRO;
+    this.#mode = REPLAY_MODE.INTRO;
     this.#introNotices = notices;
     this.#waitingNotices = new Set(notices);
     this.#schedule(() => this.#showNextNotices(), INTRO_START_DELAY_MS);
@@ -127,8 +126,8 @@ export class Replay {
       this.pause();
       return;
     }
-    if (this.#mode === MODE.INTRO) this.end();
-    const canResume = this.#mode === MODE.PLAYBACK && !this.#isLastDay;
+    if (this.#mode === REPLAY_MODE.INTRO) this.end();
+    const canResume = this.#mode === REPLAY_MODE.PLAYBACK && !this.#isLastDay;
     this.#playDay(canResume ? this.#dayIndex + 1 : 0);
   }
 
@@ -143,7 +142,7 @@ export class Replay {
 
   /** 재생은 그 날짜에서 멈추고, 인트로는 끝낸다 */
   pause() {
-    if (this.#mode === MODE.INTRO) {
+    if (this.#mode === REPLAY_MODE.INTRO) {
       this.end();
       return;
     }
@@ -154,9 +153,9 @@ export class Replay {
 
   /** 전체 공고를 보여 주는 화면으로 돌아간다 */
   end() {
-    if (this.#mode === MODE.IDLE) return;
+    if (this.#mode === REPLAY_MODE.IDLE) return;
     this.#cancelTimer();
-    this.#mode = MODE.IDLE;
+    this.#mode = REPLAY_MODE.IDLE;
     this.#introNotices = [];
     this.#waitingNotices = new Set();
     this.#refresh({ pop: false });
@@ -189,7 +188,7 @@ export class Replay {
   }
 
   #moveTo(dayIndex) {
-    this.#mode = MODE.PLAYBACK;
+    this.#mode = REPLAY_MODE.PLAYBACK;
     this.#dayIndex = dayIndex;
   }
 
@@ -227,7 +226,7 @@ export class Replay {
   }
 
   #refresh(pinAnimation) {
-    this.#app.pins.render(pinAnimation);
+    this.#app.renderPins(pinAnimation);
     this.#app.statusPanel.render();
   }
 

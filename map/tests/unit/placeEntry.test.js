@@ -73,6 +73,6 @@ test('선택한 지명을 관할 시·군·구가 포함된 실종 위치로 바
     lat: 37.367,
     type: PLACE_TYPE.STATION,
     district: '경기 성남시',
-    radiusKm: 0,
+    sizeKm: 0,
   });
 });

@@ -22,7 +22,7 @@ export const YEONNAM = {
   lat: 37.56,
   type: PLACE_TYPE.TOWN,
   district: '서울 마포구',
-  radiusKm: 0.8,
+  sizeKm: 0.8,
 };
 
 let sequence = 0;
@@ -55,6 +55,23 @@ export const createRecord = ({ northKm = 1, ...overrides } = {}) => {
     photos: [[720, 540]],
     ...overrides,
   };
+};
+
+/** 보호가 끝난 가상 공고. 보호 중인 공고에만 있는 필드는 뺀다 */
+export const createClosedRecord = ({
+  outcome = 'adopted',
+  ...overrides
+} = {}) => {
+  const {
+    neutered,
+    birthYear,
+    noticeEnd,
+    foundPlace,
+    remark,
+    photos,
+    ...commonFields
+  } = createRecord(overrides);
+  return { ...commonFields, outcome };
 };
 
 const LABELS = [

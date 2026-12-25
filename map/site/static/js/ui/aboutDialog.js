@@ -1,5 +1,8 @@
 import { button, element, externalLink, setChildren } from './dom.js';
+import { icon } from './icons.js';
 import { createAboutSections } from './panel/aboutSections.js';
+
+const CLOSE_ICON_SIZE = 22;
 
 const createPart = (part) =>
   typeof part === 'string' ? part : externalLink('', part.label, part.href);
@@ -14,12 +17,15 @@ const createSection = ({ title, paragraphs }) =>
     ...paragraphs.map(createParagraph),
   );
 
-/** 창을 열면 맨 아래 닫기 버튼 대신 제목에 초점을 두어 처음부터 읽게 한다 */
-const createHeading = () => {
+/** 창을 열면 닫기 버튼 대신 제목에 초점을 두어 처음부터 읽게 한다 */
+const createHeader = (onClose) => {
   const heading = element('h2', '', '지도 정보');
   heading.tabIndex = -1;
   heading.autofocus = true;
-  return heading;
+  const closeIcon = icon('close', CLOSE_ICON_SIZE);
+  const closeButton = button('icon-button', closeIcon, onClose);
+  closeButton.setAttribute('aria-label', '닫기');
+  return element('div', 'about-header', heading, closeButton);
 };
 
 /** 지도 정보 창. 데이터 기준, 개인정보, 출처를 안내한다 */
@@ -50,9 +56,8 @@ export class AboutDialog {
     return element(
       'div',
       'about',
-      createHeading(),
+      createHeader(() => this.#dialog.close()),
       ...createAboutSections(this.#app).map(createSection),
-      button('', '닫기', () => this.#dialog.close()),
     );
   }
 }

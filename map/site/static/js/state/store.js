@@ -21,10 +21,9 @@ export class Store {
   }
 
   update(changes) {
-    const previous = this.#state;
-    this.#state = { ...previous, ...changes };
+    this.#state = { ...this.#state, ...changes };
     this.#storage.write(this.#state);
-    this.#listeners.forEach((listener) => listener(this.#state, previous));
+    this.#listeners.forEach((listener) => listener());
   }
 
   /** 실종 조건만 처음 상태로 돌린다. 공고별 응답은 유지한다 */

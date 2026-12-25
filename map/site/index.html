@@ -227,13 +227,13 @@
           실종 위치를 지정하면 인근 공고와 관할 보호소 연락처를 볼 수 있어요
         </p>
         <button type="button" id="candidates-button" hidden></button>
-        <div class="panel-summary">
+        <div class="panel-summary" id="panel-summary" aria-atomic="true">
           <button type="button" id="replay-button"></button>
           <div class="panel-text">
             <h1 id="panel-title"></h1>
             <p id="panel-status"></p>
           </div>
-          <div id="panel-count" aria-live="off"></div>
+          <div id="panel-count"></div>
         </div>
         <input
           id="replay-slider"

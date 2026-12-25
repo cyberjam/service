@@ -8,6 +8,7 @@ import {
   createRecord,
   createState,
   freezeToday,
+  TODAY,
   YEONNAM,
 } from './support/fixtures.js';
 
@@ -47,18 +48,31 @@ test('어디에도 공고가 없으면 선택한 반경을 유지한다', () => 
 });
 
 test('넓은 읍·면은 지역 전체를 덮는 반경으로 시작한다', () => {
-  const place = { ...YEONNAM, radiusKm: 6 };
+  const place = { ...YEONNAM, sizeKm: 6 };
   const { radiusKm } = choose([createRecord()], { place });
   assert.equal(radiusKm, 10);
 });
 
+test('반경을 직접 선택했으면 지역 크기로 키우지 않지만, 공고가 없으면 넓힌다', () => {
+  const chosen = { place: { ...YEONNAM, sizeKm: 6 }, isRadiusChosen: true };
+  assert.deepEqual(choose([createRecord()], chosen), {
+    radiusKm: 5,
+    expandedFromKm: 0,
+  });
+  assert.deepEqual(choose([createRecord({ northKm: 20 })], chosen), {
+    radiusKm: 30,
+    expandedFromKm: 5,
+  });
+});
+
 test('시·군·구 검색은 지역 크기로 반경을 키우지 않는다', () => {
-  const place = { ...YEONNAM, type: PLACE_TYPE.DISTRICT, radiusKm: 20 };
+  const place = { ...YEONNAM, type: PLACE_TYPE.DISTRICT, sizeKm: 20 };
   const { radiusKm } = choose([createRecord()], { place });
   assert.equal(radiusKm, 5);
 });
 
-test('수집 이후에 실종됐으면 넓히지 않는다', () => {
-  const record = createRecord({ northKm: 20 });
+test('수집 이후에 실종됐으면 전날 발견분이 멀리 있어도 넓히지 않는다', () => {
+  const record = createRecord({ northKm: 20, foundDay: TODAY });
+  assert.equal(choose([record], { lostDay: TODAY }).radiusKm, 30);
   assert.equal(choose([record], { lostDay: '20261226' }).radiusKm, 5);
 });

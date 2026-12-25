@@ -1,13 +1,12 @@
 import { LARGEST_RADIUS_KM } from '../config.js';
 import { matchesAppearance, similarity } from './appearance.js';
 import { daysBetween } from './dates.js';
+import { countsAsAfterLoss } from './foundDay.js';
 import { distanceKm } from './geo.js';
 import { GWANGJU_NAME, isGwangjuDistrict } from './gwangju.js';
 import { isDistrict } from './place.js';
 import { VERDICT } from './verdict.js';
 
-/** 발견일을 하루 빠르게 적는 보호소가 있어 실종 전날 발견분까지 포함한다 */
-const FOUND_DAY_TOLERANCE = 1;
 /** 상세 위치를 모르는 공고는 오차만큼 넉넉히 포함하되 이 거리까지만 */
 const MAX_VAGUE_ALLOWANCE_KM = 12;
 
@@ -169,7 +168,7 @@ export class NoticeFinder {
   #isFoundAfterLoss(notice) {
     const { place, lostDay } = this.#state;
     if (!place || !lostDay) return true;
-    return daysBetween(lostDay, notice.foundDay) >= -FOUND_DAY_TOLERANCE;
+    return countsAsAfterLoss(daysBetween(lostDay, notice.foundDay));
   }
 
   #isInSearchedDistrict(notice) {

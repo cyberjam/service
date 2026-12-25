@@ -11,7 +11,10 @@ const showFailure = (error) => {
   retryButton.className = 'primary-button';
   retryButton.textContent = '다시 시도';
   retryButton.addEventListener('click', () => window.location.reload());
-  document.getElementById('loading').replaceChildren(message, retryButton);
+  const loading = document.getElementById('loading');
+  loading.replaceChildren(message, retryButton);
+  // 지도를 연결하다가 멈췄으면 로딩 화면은 이미 숨겨져 있다
+  loading.hidden = false;
 };
 
 const start = async () => {
@@ -19,6 +22,4 @@ const start = async () => {
   return startApp();
 };
 
-/** 화면 테스트가 시작 완료를 기다리고 App 의 상태를 확인할 때 쓴다 */
-export const ready = start();
-ready.catch(showFailure);
+start().catch(showFailure);

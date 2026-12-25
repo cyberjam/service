@@ -25,8 +25,8 @@ const notFoundQuestion = (quote) =>
   `‘${quote}’ 검색 결과가 없어요. 유사한 지명에서 선택하세요.`;
 
 const search = (text) => {
-  const { places, question, notice } = searchPlaces(placeIndex, text);
-  return { names: places.map(({ name }) => name), question, notice };
+  const { places, question, message } = searchPlaces(placeIndex, text);
+  return { names: places.map(({ name }) => name), question, message };
 };
 
 /** 되묻지 않고 첫 번째로 제시하는 곳을 확인한다 */
@@ -186,13 +186,13 @@ test('개편된 행정구역은 새 이름으로 안내한다', () => {
   assert.deepEqual(search('인천 서구'), {
     names: ['인천 서해구', '인천 검단구'],
     question: '인천 서구는 행정구역이 개편됐어요. 해당 지역을 선택하세요.',
-    notice: '',
+    message: '',
   });
   assert.deepEqual(search('인천 중구').names, ['인천 제물포구', '인천 영종구']);
   assert.deepEqual(search('경북 군위군'), {
     names: ['대구 군위군'],
     question: '',
-    notice: '행정구역 개편: 경북 군위군 → 대구 군위군',
+    message: '행정구역 개편: 경북 군위군 → 대구 군위군',
   });
 });
 

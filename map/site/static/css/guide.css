@@ -118,6 +118,12 @@
   text-decoration: none;
 }
 
+/* 문장 속의 전화번호 */
+.guide .note a {
+  color: var(--color-accent-text);
+  font-weight: 700;
+}
+
 /* 전화번호, 전화 걸기, 복사 */
 .phone-line {
   display: flex;

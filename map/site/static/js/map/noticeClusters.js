@@ -55,15 +55,15 @@ class ClusterGrid {
 
 /**
  * @typedef {object} NoticeCluster
- * @property {Notice} representative  핀의 위치와 사진을 정하는 공고
- * @property {Notice[]} notices       묶인 공고 전체. 대표 공고가 맨 앞에 있다
+ * @property {ProtectedNotice} representative  핀의 위치와 사진을 정하는 공고
+ * @property {ProtectedNotice[]} notices       묶인 공고 전체. 대표 공고가 맨 앞에 있다
  * @property {{ x: number, y: number }} position  대표 공고의 픽셀 좌표
  */
 
 /**
  * 공고를 순서대로 가장 가까운 묶음에 넣고, 가까운 묶음이 없으면 새 묶음의 대표로 삼는다.
  * 화면 범위와 무관하게 계산하므로 지도를 옮겨도 확대 수준이 같으면 핀이 바뀌지 않는다.
- * @param {Notice[]} notices  대표가 될 우선순위 순서
+ * @param {ProtectedNotice[]} notices  대표가 될 우선순위 순서
  * @param {number} zoom
  * @returns {NoticeCluster[]}
  */

@@ -38,6 +38,8 @@ const COUNTRY_BOUNDS = [
 /** 검색 범위가 좁아도 주변 지명이 보이게 이보다 확대하지 않는다 */
 const SEARCH_AREA_MAX_ZOOM = 14;
 
+/** 확대·축소 버튼을 한 번 누를 때 바뀌는 줌 */
+const ZOOM_BUTTON_STEP = 1;
 /** 겹친 핀을 눌렀을 때 최소한 이만큼은 확대한다 */
 const MIN_ZOOM_STEP = 1.5;
 /** 나뉜 핀이 현황판에 가리지 않게 두는 여백 [가로, 세로] */
@@ -49,6 +51,9 @@ const MIN_FIT_HEIGHT = 300;
 
 const TOUCH_EVENTS = ['touchstart', 'touchend', 'touchcancel'];
 const MOVE_START_EVENTS = ['pointerdown', 'wheel'];
+
+/** 시스템에서 '동작 줄이기'를 켠 사용자에게는 애니메이션 없이 바로 보여 준다 */
+const motionOptions = () => ({ animate: !prefersReducedMotion() });
 
 export class MapView {
   #panel;
@@ -94,12 +99,22 @@ export class MapView {
     return this.leaflet.getBounds().pad(padRatio).contains(point);
   }
 
+  /** 검색창이나 상세 화면에 가리지 않고 보이는 위치인지 */
+  isUncovered(point) {
+    const { x, y } = this.leaflet.latLngToContainerPoint(point);
+    const topmost = document.elementFromPoint(x, y);
+    return this.leaflet.getContainer().contains(topmost);
+  }
+
   // ── 보이는 범위 ────────────────────────────────────────────
 
   /** 한국 전체가 보이게 맞춘다 */
   showCountry() {
     this.#refitWhenLarger(() => this.showCountry());
-    this.leaflet.fitBounds(COUNTRY_BOUNDS, countryPadding(this.#screen));
+    this.leaflet.fitBounds(COUNTRY_BOUNDS, {
+      ...countryPadding(this.#screen),
+      ...motionOptions(),
+    });
   }
 
   /**
@@ -135,7 +150,7 @@ export class MapView {
     this.leaflet.setView(
       this.leaflet.unproject(center, targetZoom),
       targetZoom,
-      { animate: !prefersReducedMotion() },
+      motionOptions(),
     );
   }
 
@@ -152,17 +167,17 @@ export class MapView {
     const zoom = Math.max(this.zoom + MIN_ZOOM_STEP, fittingZoom);
     this.leaflet.flyTo(bounds.getCenter(), Math.min(MAX_ZOOM, zoom), {
       duration: PINS_ZOOM_SECONDS,
-      animate: !prefersReducedMotion(),
+      ...motionOptions(),
     });
     return true;
   }
 
   zoomIn() {
-    this.leaflet.zoomIn();
+    this.leaflet.zoomIn(ZOOM_BUTTON_STEP, motionOptions());
   }
 
   zoomOut() {
-    this.leaflet.zoomOut();
+    this.leaflet.zoomOut(ZOOM_BUTTON_STEP, motionOptions());
   }
 
   // ── 지명 ───────────────────────────────────────────────────
@@ -170,10 +185,6 @@ export class MapView {
   /** @param {{ mapX: number, mapY: number }[]} pinAnchors  지명이 가리지 않게 할 핀의 위치 */
   renderPlaceNames(pinAnchors) {
     this.#placeNames.render(pinAnchors);
-  }
-
-  hidePlaceNames() {
-    this.#placeNames.hide();
   }
 
   // ── 지도 조작 알림 ─────────────────────────────────────────

@@ -60,6 +60,21 @@ test('공유 링크를 열면 같은 실종 조건이 나온다', async ({
   await familyContext.close();
 });
 
+test('북마크한 뒤에 선택한 조건은 북마크로 다시 열어도 남는다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const bookmark = page.url();
+  await map.speciesButton('강아지').click();
+  await map.selectLostDay(5);
+  const conditions = await readLossConditions(map);
+
+  await page.goto('about:blank');
+  await map.open(bookmark);
+  expect(await readLossConditions(map)).toEqual(conditions);
+});
+
 test('최근 2주 재생 중에 공유 링크를 열면 그 조건의 공고를 모두 보여 준다', async ({
   map,
   page,

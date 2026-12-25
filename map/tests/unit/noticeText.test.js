@@ -54,11 +54,12 @@ test('실종 위치나 실종일이 없으면 발견한 날짜를 그대로 알�
 });
 
 test('전날 발견된 공고에만 포함한 이유를 덧붙인다', () => {
-  const noteFor = (foundDay) =>
-    foundDayNote(createNotice({ foundDay }), searchFrom(YEONNAM, '20261220'));
+  const noteFor = (foundDay, lostDay = '20261220') =>
+    foundDayNote(createNotice({ foundDay }), searchFrom(YEONNAM, lostDay));
   assert.match(noteFor('20261219'), /전날 공고도 포함/);
   assert.equal(noteFor('20261218'), '');
   assert.equal(noteFor('20261220'), '');
+  assert.equal(noteFor('20261219', ''), '');
 });
 
 test('실종 위치에서의 거리는 지점으로 검색했을 때만 알려 준다', () => {
@@ -102,8 +103,8 @@ test('비공개 처리한 특이사항과 내용 없는 특이사항을 구분�
 
 test('핀 위치가 실제 발견 장소와 다를 수 있으면 이유를 알려 준다', () => {
   const noteFor = (overrides) => pinAccuracyNote(createNotice(overrides));
-  assert.equal(noteFor({ errorKm: 0.3 }), '');
-  assert.equal(noteFor({ errorKm: 1 }), '핀은 예시동 인근 위치예요.');
+  assert.equal(noteFor({ errorKm: 0.6 }), '');
+  assert.equal(noteFor({ errorKm: 0.7 }), '핀은 예시동 인근 위치예요.');
   assert.match(noteFor({ errorKm: 5 }), /예시동 중심에 표시/);
   assert.match(noteFor({ errorKm: 0.3, isHandedOver: true }), /인계된 장소/);
 });

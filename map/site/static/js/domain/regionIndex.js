@@ -45,7 +45,7 @@ export class RegionIndex {
       lat: roundCoordinate(lat),
       type: PLACE_TYPE.POINT,
       district: town ? town.district : '',
-      radiusKm: 0,
+      sizeKm: 0,
     };
   }
 }

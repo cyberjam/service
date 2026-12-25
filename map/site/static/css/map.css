@@ -395,7 +395,7 @@ path.search-area {
   stroke-width: 2.5;
 }
 
-/* 시·군·구로 검색하면 반경보다 행정구역이 기준이라 원을 그리지 않는다 */
+/* 시·군·구보다 작은 원은 검색 범위를 오해하게 하므로 숨긴다(lostMarker.js) */
 path.search-area.faint {
   fill-opacity: 0;
   stroke-opacity: 0;

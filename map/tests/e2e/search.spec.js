@@ -65,12 +65,12 @@ test('반경을 바꿀 수 있다', async ({ map }) => {
   await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 30km`);
 });
 
-test('버튼으로 지도를 확대하고 축소할 수 있다', async ({ map }) => {
+test('버튼으로 지도를 확대하고 축소할 수 있다', async ({ map, page }) => {
   await map.searchPlace(CROWDED_TOWN);
   const initialWidth = await map.readSearchAreaWidth();
-  await map.clickZoomButton('지도 확대');
+  await page.getByRole('button', { name: '지도 확대' }).click();
   expect(await map.readSearchAreaWidth()).toBeGreaterThan(initialWidth);
-  await map.clickZoomButton('지도 축소');
+  await page.getByRole('button', { name: '지도 축소' }).click();
   expect(await map.readSearchAreaWidth()).toBeCloseTo(initialWidth, 0);
 });
 

@@ -4,7 +4,12 @@ export const RADIUS_STEPS_KM = [3, 5, 10, 30];
 export const LARGEST_RADIUS_KM = Math.max(...RADIUS_STEPS_KM);
 export const DEFAULT_RADIUS_KM = 10;
 
-export const REFRESH_SCHEDULE = '매일 오전 7시부터 오후 9시까지 약 2시간마다';
+/** 공고를 갱신하는 시각(한국 시간). .github/workflows/map.yml 의 cron 과 함께 고친다 */
+export const REFRESH_SCHEDULE = {
+  firstHour: 7,
+  lastHour: 21,
+  intervalHours: 2,
+};
 
 const OFFICIAL_SITE = 'https://www.animal.go.kr/front/';
 

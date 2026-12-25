@@ -1,13 +1,12 @@
 /** 공고 카드와 공유 메시지의 문구 */
 import { OFFICIAL_LINKS } from '../../config.js';
 import { daysBetween, formatMonthDay } from '../../domain/dates.js';
+import { isMisdated } from '../../domain/foundDay.js';
 import { formatDistance } from '../../domain/geo.js';
 import { shortenRegion } from '../../domain/korean.js';
 import { SEX_LABEL } from '../../domain/notice.js';
 import { isDistrict } from '../../domain/place.js';
-
-/** 위치 오차가 이보다 작으면 번지까지 맞는 위치라 따로 안내하지 않는다 */
-const EXACT_LOCATION_KM = 0.6;
+import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 
 /** 기호만 적힌 특이사항은 내용이 없는 것으로 본다 */
 const READABLE_TEXT = /[가-힣a-z0-9]/i;
@@ -48,21 +47,26 @@ export const describeRemark = ({ remark, isRemarkHidden }) => {
 const countDaysAfterLoss = ({ foundDay }, { place, lostDay }) =>
   place && lostDay ? daysBetween(lostDay, foundDay) : null;
 
+/** '전날', '5일 전' */
+const formatDaysBefore = (count) => (count === 1 ? '전날' : `${count}일 전`);
+
 /** '실종 2일 후 발견'. 실종일을 모르면 '12월 22일 발견' */
 export const describeFoundDay = (notice, state) => {
   const daysAfterLoss = countDaysAfterLoss(notice, state);
   if (daysAfterLoss === null) return `${formatMonthDay(notice.foundDay)} 발견`;
-  if (daysAfterLoss < -1) return `실종 ${-daysAfterLoss}일 전 발견`;
-  if (daysAfterLoss === -1) return '실종 전날 발견으로 표기';
   if (daysAfterLoss === 0) return '실종 당일 발견';
-  return `실종 ${daysAfterLoss}일 후 발견`;
+  if (daysAfterLoss > 0) return `실종 ${daysAfterLoss}일 후 발견`;
+  const foundBefore = `실종 ${formatDaysBefore(-daysAfterLoss)} 발견`;
+  return isMisdated(daysAfterLoss) ? `${foundBefore}으로 표기` : foundBefore;
 };
 
-/** 실종 전날 발견된 공고를 포함한 이유. 해당하지 않으면 '' */
-export const foundDayNote = (notice, state) =>
-  countDaysAfterLoss(notice, state) === -1
-    ? '발견일 오기 가능성을 고려해 전날 공고도 포함했어요.'
-    : '';
+/** 실종일보다 이르게 적힌 공고를 포함한 이유. 해당하지 않으면 '' */
+export const foundDayNote = (notice, state) => {
+  const daysAfterLoss = countDaysAfterLoss(notice, state);
+  if (daysAfterLoss === null || !isMisdated(daysAfterLoss)) return '';
+  const daysBefore = formatDaysBefore(-daysAfterLoss);
+  return `발견일 오기 가능성을 고려해 ${daysBefore} 공고도 포함했어요.`;
+};
 
 /** '약 1.2km'. 시·군·구로 검색했을 때는 중심에서 잰 거리가 의미 없어 지명으로 알려 준다 */
 export const describeLocation = (notice, { state, finder }) => {
@@ -74,14 +78,15 @@ export const describeLocation = (notice, { state, finder }) => {
 
 /** 핀이 실제 발견 장소와 다를 수 있을 때의 안내. 정확한 위치면 '' */
 export const pinAccuracyNote = (notice) => {
-  const { placeLabel, errorKm, isHandedOver, hasVagueLocation } = notice;
+  const { placeLabel, isHandedOver, hasExactLocation, hasVagueLocation } =
+    notice;
   if (isHandedOver) {
     return '보호소에 인계된 장소예요. 실제 발견 장소는 전화로 확인하세요.';
   }
   if (hasVagueLocation) {
     return `상세 위치를 특정할 수 없어 핀을 ${placeLabel} 중심에 표시했어요.`;
   }
-  return errorKm > EXACT_LOCATION_KM ? `핀은 ${placeLabel} 인근 위치예요.` : '';
+  return hasExactLocation ? '' : `핀은 ${placeLabel} 인근 위치예요.`;
 };
 
 // ── 공고 기간 ──────────────────────────────────────────────
@@ -104,8 +109,8 @@ export const describeDaysLeft = (notice) => {
  */
 export const periodNote = (notice, collectedDay) => {
   const { level } = notice.deadline();
-  if (level === 'normal') return '';
-  if (level === 'ended') {
+  if (level === DEADLINE_LEVEL.NORMAL) return '';
+  if (level === DEADLINE_LEVEL.ENDED) {
     const collected = formatMonthDay(collectedDay);
     return `공고는 종료됐지만 ${collected} 기준 보호 중이에요. 바로 전화하세요.`;
   }

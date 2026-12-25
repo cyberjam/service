@@ -80,6 +80,8 @@ export class PlaceNameLayer {
 
   #pinAnchors = [];
 
+  #isZooming = false;
+
   /** 마지막으로 그린 조건. 비어 있으면 다음 redraw 에서 반드시 다시 그린다 */
   #drawnScene = '';
 
@@ -96,7 +98,9 @@ export class PlaceNameLayer {
     this.#context = this.#canvas.getContext('2d');
     this.#theme = theme;
     this.#labels = labels.map(toLabel);
-    this.hide();
+    // 지도 위치가 정해져 처음 render 할 때까지 숨긴다
+    this.#canvas.hidden = true;
+    this.#hideWhileZooming();
   }
 
   /** 새 색으로 다시 그린다 */
@@ -118,13 +122,9 @@ export class PlaceNameLayer {
   /** @param {{ mapX: number, mapY: number }[]} pinAnchors  핀 위치. 핀에 가리지 않게 그린다 */
   render(pinAnchors) {
     this.#pinAnchors = pinAnchors;
+    if (this.#isZooming) return;
     this.#canvas.hidden = false;
     this.redraw();
-  }
-
-  /** 다음 render 까지 숨긴다. 지도 위치가 정해지기 전이나 확대하는 동안에는 자리가 맞지 않는다 */
-  hide() {
-    this.#canvas.hidden = true;
   }
 
   /** 상태가 바뀔 때마다 불리므로 지도와 핀이 그대로면 다시 그리지 않는다 */
@@ -136,6 +136,17 @@ export class PlaceNameLayer {
     if (scene === this.#drawnScene) return;
     this.#drawnScene = scene;
     this.#draw(view, pins);
+  }
+
+  /** 확대하는 동안에는 자리가 맞지 않는다. 확대가 끝나면 지도가 render 를 다시 부른다 */
+  #hideWhileZooming() {
+    this.#map.on('zoomstart', () => {
+      this.#isZooming = true;
+      this.#canvas.hidden = true;
+    });
+    this.#map.on('zoomend', () => {
+      this.#isZooming = false;
+    });
   }
 
   /** 캔버스가 덮을 영역. corner 와 origin 은 왼쪽 위 모서리의 레이어 좌표와 세계 지도 좌표(px)다 */

@@ -5,15 +5,15 @@ import { Store } from '../../site/static/js/state/store.js';
 import { YEONNAM } from './support/fixtures.js';
 import { MemoryStorage } from './support/memoryStorage.js';
 
-test('바뀐 상태를 저장하고 이전 상태와 함께 알린다', () => {
+test('바뀐 상태를 저장한 뒤에 알린다', () => {
   const storage = new MemoryStorage();
   const store = new Store(storage);
-  const changes = [];
-  store.subscribe((state, previous) =>
-    changes.push([previous.species, state.species]),
+  const notified = [];
+  store.subscribe(() =>
+    notified.push([store.state.species, storage.read().species]),
   );
   store.update({ place: YEONNAM, species: 'dog' });
-  assert.deepEqual(changes, [[null, 'dog']]);
+  assert.deepEqual(notified, [['dog', 'dog']]);
   assert.equal(new Store(storage).state.species, 'dog');
 });
 

@@ -2,6 +2,7 @@ import { formatMonthDay } from '../../domain/dates.js';
 import { element, setChildren } from '../dom.js';
 import { drawOnChange } from '../drawOnChange.js';
 import { icon } from '../icons.js';
+import { REPLAY_MODE } from '../replayMode.js';
 
 const ICON_SIZE = 20;
 
@@ -39,7 +40,7 @@ export class ReplayControls {
 
   render() {
     const { state, replay } = this.#app;
-    const isPlaybackOpen = replay.mode === 'playback';
+    const isPlaybackOpen = replay.mode === REPLAY_MODE.PLAYBACK;
     this.#button.hidden = state.place !== null;
     this.#slider.hidden = !isPlaybackOpen;
     this.#drawButton(replay.isPlaying ? STOP : PLAY);

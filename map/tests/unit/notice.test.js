@@ -1,14 +1,7 @@
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, mock, test } from 'node:test';
+import { test } from 'node:test';
 
-import {
-  createCatalog,
-  createRecord,
-  freezeToday,
-} from './support/fixtures.js';
-
-beforeEach(freezeToday);
-afterEach(() => mock.timers.reset());
+import { createCatalog, createRecord } from './support/fixtures.js';
 
 const createNotice = (overrides) =>
   createCatalog([createRecord(overrides)]).notices[0];
@@ -32,41 +25,13 @@ test('표기가 다른 같은 계열의 품종을 묶는다', () => {
   assert.equal(createNotice({ breed: '말티즈' }).breedFamily, '말티즈');
 });
 
-test('공고 종료까지 남은 기간에 따라 상태가 바뀐다', () => {
-  const deadlineOf = (noticeEnd) => createNotice({ noticeEnd }).deadline();
-  assert.deepEqual(deadlineOf('20261224'), {
-    level: 'ended',
-    label: '공고 종료',
-  });
-  assert.deepEqual(deadlineOf('20261225'), {
-    level: 'urgent',
-    label: '오늘 종료',
-  });
-  assert.deepEqual(deadlineOf('20261227'), {
-    level: 'urgent',
-    label: '2일 남음',
-  });
-  assert.deepEqual(deadlineOf('20261228'), { level: 'normal', label: '' });
-});
-
-test('사진 주소는 공고 id 와 순번으로 정해진다', () => {
-  const notice = createNotice({
-    id: '123456789012345',
-    photos: [
-      [720, 540],
-      [640, 480],
-    ],
-  });
-  assert.equal(notice.faceUrl, 'face/123456789012345.webp');
-  assert.deepEqual(notice.photoList[1], {
-    url: 'photo/123456789012345-2.webp',
-    width: 640,
-    height: 480,
-  });
-});
-
-test('가림 처리한 사진과 없는 사진은 핀에 표시하지 않는다', () => {
-  assert.equal(createNotice().isPhotoHidden, false);
-  assert.equal(createNotice({ hasGraphicPhoto: true }).isPhotoHidden, true);
-  assert.equal(createNotice({ photos: [] }).isPhotoHidden, true);
+test('위치 오차에 따라 주소 수준, 동네 수준, 지역 중심을 구분한다', () => {
+  const accuracyOf = (errorKm) => {
+    const { hasExactLocation, hasVagueLocation } = createNotice({ errorKm });
+    return [hasExactLocation, hasVagueLocation];
+  };
+  assert.deepEqual(accuracyOf(0.6), [true, false]);
+  assert.deepEqual(accuracyOf(0.7), [false, false]);
+  assert.deepEqual(accuracyOf(2.5), [false, false]);
+  assert.deepEqual(accuracyOf(2.6), [false, true]);
 });

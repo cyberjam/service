@@ -3,6 +3,7 @@ import { DIRECTION, ReviewSession } from '../../domain/reviewSession.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, setChildren } from '../dom.js';
 import { icon } from '../icons.js';
+import { createPhoneNumber } from './callBox.js';
 import { createGuide } from './guide.js';
 import { createNoticeCard } from './noticeCard.js';
 import { centerCurrentThumb, createNoticeStrip } from './noticeStrip.js';
@@ -34,12 +35,6 @@ const SWIPE_EXCLUDED = '.thumbs, .sheet-footer, .photo-viewer.enlarged';
 /** Alt+← 처럼 브라우저가 쓰는 단축키인지 */
 const isShortcut = ({ altKey, ctrlKey, metaKey }) =>
   altKey || ctrlKey || metaKey;
-
-/** 다른 패널에 가려지지 않고 화면에 보이는 지점인지 */
-const isVisibleOnMap = ({ leaflet }, { lng, lat }) => {
-  const { x, y } = leaflet.latLngToContainerPoint([lat, lng]);
-  return Boolean(document.elementFromPoint(x, y)?.closest('#map'));
-};
 
 export class Sheet {
   #app;
@@ -82,7 +77,7 @@ export class Sheet {
 
   /**
    * 공고를 한 건씩 확인하는 카드를 연다. 볼 공고가 없으면 대응 방법을 연다.
-   * @param {Notice[]} notices
+   * @param {ProtectedNotice[]} notices
    * @param {string} title  '거리순', '문의 후보'
    * @param {object} [options]
    * @param {boolean} [options.endsWithGuide]  다 확인하면 닫지 않고 대응 방법으로 이어간다
@@ -119,7 +114,7 @@ export class Sheet {
     this.#node.hidden = true;
     this.#root.classList.remove('sheet-open');
     this.#app.pins.clearSelection();
-    this.#app.pins.render({ pop: false });
+    this.#app.renderPins({ pop: false });
     this.#returnToSearchArea();
     this.#restoreFocus();
   }
@@ -143,7 +138,7 @@ export class Sheet {
   #returnToSearchArea() {
     const { mapView, state } = this.#app;
     if (!this.#wasPlaceInView || !state.place) return;
-    if (!isVisibleOnMap(mapView, state.place)) this.#app.flyToSearchArea();
+    if (!mapView.isUncovered(state.place)) this.#app.flyToSearchArea();
   }
 
   #restoreFocus() {
@@ -178,6 +173,7 @@ export class Sheet {
     return new PhotoViewer(notice, {
       isRevealed: this.#revealedNoticeIds.has(notice.id),
       onReveal: () => this.#revealedNoticeIds.add(notice.id),
+      phoneNumber: createPhoneNumber(this.#app, notice),
     });
   }
 
@@ -187,7 +183,7 @@ export class Sheet {
     const { title, body } = createGuide(this.#app);
     this.#fill([title], body);
     pins.clearSelection();
-    pins.render({ pop: false });
+    this.#app.renderPins({ pop: false });
     if (state.place) mapView.focusOn(state.place, { zoom: GUIDE_ZOOM });
   }
 
@@ -216,7 +212,7 @@ export class Sheet {
     const { mapView, pins, state } = this.#app;
     const { OVERVIEW, SEARCHING } = CARD_MIN_ZOOM;
     pins.select(notice);
-    pins.render({ pop: false });
+    this.#app.renderPins({ pop: false });
     mapView.focusOn(notice, { minZoom: state.place ? SEARCHING : OVERVIEW });
   }
 

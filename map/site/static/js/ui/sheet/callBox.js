@@ -10,9 +10,21 @@ const CALL_ADVICE =
 const FOUND_MESSAGE = '다행이에요. 분실신고 취소와 실종 글 정리도 잊지 마세요.';
 
 /** 전화 앱을 여는 링크. 사용 횟수를 집계한다 */
-export const createCallLink = (app, notice, className = '') => {
-  const link = telLink(className, '전화 걸기', notice.shelter.tel);
+export const createCallLink = (
+  app,
+  { shelter },
+  { className = '', label = '전화 걸기' } = {},
+) => {
+  const link = telLink(className, label, shelter.tel);
   link.addEventListener('click', () => app.metrics.track(EVENTS.CALL));
+  return link;
+};
+
+/** 전화번호를 그대로 적은 링크. 화면 낭독기에서는 번호만으로 용도를 알 수 없어 이름을 붙인다 */
+export const createPhoneNumber = (app, notice, className = '') => {
+  const { name, tel } = notice.shelter;
+  const link = createCallLink(app, notice, { className, label: tel });
+  link.setAttribute('aria-label', `${name} ${tel} 전화 걸기`);
   return link;
 };
 

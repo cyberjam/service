@@ -2,7 +2,8 @@
 import { addDays, formatMonthDay, today } from '../../domain/dates.js';
 import { formatNumber, shortenRegion } from '../../domain/korean.js';
 import { describeArea } from '../../domain/place.js';
-import { nearbyStatus } from '../../domain/statusText.js';
+import { REPLAY_MODE } from '../replayMode.js';
+import { nearbyStatus } from './statusText.js';
 
 const countOnDay = (notices, day) =>
   notices.filter(({ noticeStart }) => noticeStart === day).length;
@@ -54,9 +55,9 @@ const describePlayback = ({ finder, replay }) => {
 };
 
 const DESCRIBE_BY_MODE = {
-  idle: describeIdle,
-  intro: describeIntro,
-  playback: describePlayback,
+  [REPLAY_MODE.IDLE]: describeIdle,
+  [REPLAY_MODE.INTRO]: describeIntro,
+  [REPLAY_MODE.PLAYBACK]: describePlayback,
 };
 
 /** 실종 위치를 지정하기 전. 신규 공고 소개와 최근 2주 재생을 포함한다 */

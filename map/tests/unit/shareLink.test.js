@@ -22,6 +22,15 @@ test('공유 링크로 실종 조건을 그대로 전달한다', () => {
   assert.equal(toShareHash(shared), toShareHash(state));
 });
 
+test('반경을 직접 선택했는지도 전달하되, 크기가 없는 위치에서는 구분하지 않는다', () => {
+  const hashOf = (place, isRadiusChosen) =>
+    toShareHash(createState({ place, isRadiusChosen }));
+  assert.equal(fromShareHash(hashOf(YEONNAM, true)).isRadiusChosen, true);
+  assert.equal(fromShareHash(hashOf(YEONNAM, false)).isRadiusChosen, false);
+  const station = { ...YEONNAM, sizeKm: 0 };
+  assert.equal(hashOf(station, true), hashOf(station, false));
+});
+
 test('실종 위치가 없으면 주소에 아무것도 담지 않는다', () => {
   assert.equal(toShareHash(createState()), '');
 });

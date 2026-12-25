@@ -1,15 +1,13 @@
 /** 지도 정보에 나열할 내용. 문단은 문자열과 링크({ label, href })를 섞은 배열이다 */
-import { REFRESH_SCHEDULE } from '../../config.js';
 import { formatMonthDay } from '../../domain/dates.js';
 import { formatNumber } from '../../domain/korean.js';
+import { URGENT_DAYS } from '../../domain/protectedNotice.js';
+import { REFRESH_SCHEDULE_TEXT } from '../../domain/refreshSchedule.js';
 
 const OPEN_STREET_MAP = {
   label: 'OpenStreetMap',
   href: 'https://www.openstreetmap.org/copyright',
 };
-
-/** 위치 오차가 이 이하면 주소 수준으로 본다 */
-const ADDRESS_LEVEL_KM = 0.6;
 
 const paragraph = (...sentences) => [sentences.filter(Boolean).join(' ')];
 
@@ -29,7 +27,7 @@ const SERVICE = {
 
 const describeFreshness = ({ collectedText, isStale }) =>
   paragraph(
-    `${REFRESH_SCHEDULE} 갱신해요.`,
+    `${REFRESH_SCHEDULE_TEXT} 갱신해요.`,
     `현재 데이터는 ${collectedText} 기준이에요.`,
     isStale && '지금은 갱신이 지연되고 있어요.',
     '공고별 현재 상태는 카드의 ‘현재 상태 확인’에서 조회할 수 있어요.',
@@ -66,7 +64,7 @@ const describeData = (meta, coverage) => ({
 });
 
 const describeAccuracy = (notices) => {
-  const isAddressLevel = ({ errorKm }) => errorKm <= ADDRESS_LEVEL_KM;
+  const isAddressLevel = ({ hasExactLocation }) => hasExactLocation;
   const isRegionLevel = ({ hasVagueLocation }) => hasVagueLocation;
   const isTownLevel = (notice) =>
     !isAddressLevel(notice) && !isRegionLevel(notice);
@@ -96,7 +94,7 @@ const describeDeadline = ({ notices, meta }) => {
       ),
       paragraph(
         `공고 종료 후에도 보호 중인 동물이 ${endedCount}마리 있어요.`,
-        '빨간 핀은 2일 이내 종료, 회색 핀은 종료된 공고예요.',
+        `빨간 핀은 ${URGENT_DAYS}일 이내 종료, 회색 핀은 종료된 공고예요.`,
       ),
     ],
   };
@@ -126,7 +124,8 @@ const describePrivacy = ({ goatcounterCode }) => ({
       '공유 링크에는 실종 위치·날짜·종류·반경이 포함돼요.',
     ),
     paragraph(
-      goatcounterCode && '방문, 유입 경로, 기능 사용 횟수를 익명으로 집계해요.',
+      goatcounterCode &&
+        '방문, 유입 경로, 기능 사용 횟수를 외부 통계 서비스 GoatCounter에서 익명으로 집계해요.',
       '호스팅 업체 GitHub은 보안 목적으로 접속 IP를 기록해요.',
     ),
   ],

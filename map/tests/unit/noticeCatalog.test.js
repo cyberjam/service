@@ -4,6 +4,7 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { NoticeCatalog } from '../../site/static/js/domain/noticeCatalog.js';
 import {
   createCatalog,
+  createClosedRecord,
   createRecord,
   freezeToday,
 } from './support/fixtures.js';
@@ -47,6 +48,19 @@ test('추가 자료는 한 번만 받고, 실패하면 다음에 다시 받는�
   await catalog.loadMore();
   await catalog.loadMore();
   assert.equal(requestCount, 2);
+});
+
+test('보호 종료 공고는 처리 결과를 갖고 사진과 공고 기간은 갖지 않는다', async () => {
+  const closed = [createClosedRecord({ outcome: 'returned' })];
+  const catalog = createCatalog([], { more: { closed, officialShelters: [] } });
+  const [notice] = (await catalog.loadMore()).closedNotices;
+  assert.equal(notice.outcome, 'returned');
+  assert.equal(notice.districtKey, '서울 마포구');
+  assert.equal(notice.shelter.name, '예시 보호소');
+  assert.equal(notice.summary, '믹스견 · 갈색 · 수컷 · 8kg');
+  ['hasPhoto', 'isPhotoHidden', 'photoList', 'daysLeft', 'deadline'].forEach(
+    (member) => assert.equal(member in notice, false, member),
+  );
 });
 
 test('공식 보호소의 관할 이름을 공고와 같은 형태로 바꾼다', async () => {

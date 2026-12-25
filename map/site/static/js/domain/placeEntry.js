@@ -81,13 +81,13 @@ export class PlaceEntry {
 
   #joinedNames;
 
-  /** @param {Array} record  places.json 한 줄: [이름, 경도, 위도, 유형, 반경, 번화 정도] */
-  constructor([name, lng, lat, typeCode, radiusKm, busyness]) {
+  /** @param {Array} record  places.json 한 줄: [이름, 경도, 위도, 유형, 크기(km), 번화 정도] */
+  constructor([name, lng, lat, typeCode, sizeKm, busyness]) {
     this.name = name;
     this.lng = lng;
     this.lat = lat;
     this.type = TYPE_BY_CODE[typeCode];
-    this.radiusKm = radiusKm;
+    this.sizeKm = sizeKm;
     this.busyness = busyness;
     this.typeWeight = TYPE_WEIGHT[this.type];
 
@@ -110,9 +110,9 @@ export class PlaceEntry {
 
   /** 실종 위치로 지정할 Place */
   toPlace() {
-    const { name, lng, lat, type, radiusKm } = this;
+    const { name, lng, lat, type, sizeKm } = this;
     const district = toDistrictName(name);
-    return { name, lng, lat, type, district, radiusKm };
+    return { name, lng, lat, type, district, sizeKm };
   }
 
   /** 입력한 상위 지역에 속하는지. '마포'처럼 지역 이름의 앞부분만 적어도 된다 */

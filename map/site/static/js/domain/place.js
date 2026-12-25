@@ -6,7 +6,7 @@
  * @property {number} lat
  * @property {string} type      PLACE_TYPE 값
  * @property {string} district  관할 시·군·구 '서울 마포구'
- * @property {number} radiusKm  지명이 차지하는 범위. 모르면 0
+ * @property {number} sizeKm    지명이 차지하는 범위의 반경. 모르면 0
  */
 export const PLACE_TYPE = {
   DISTRICT: 'district',

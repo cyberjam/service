@@ -39,6 +39,24 @@ test('미확인 공고가 남았으면 확인하면서 순서대로 대응하도
   await expect(map.sheetTitle).toContainText('거리순 1 /');
 });
 
+test.describe('작은 휴대폰', () => {
+  // iPhone 14 의 Safari 에서 주소창을 뺀 크기와, 화면이 짧은 안드로이드 휴대폰
+  [
+    { width: 390, height: 664 },
+    { width: 360, height: 640 },
+  ].forEach((viewport) => {
+    test(`${viewport.width}x${viewport.height} 에서 관할 보호소 번호가 스크롤 없이 보인다`, async ({
+      map,
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await map.searchPlace(CROWDED_TOWN);
+      await openGuide(page);
+      await expect(callLink(map)).toBeInViewport({ ratio: 1 });
+    });
+  });
+});
+
 test('추가 자료가 늦으면 먼저 받은 공고로 보호소를 안내한다', async ({
   map,
   page,

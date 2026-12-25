@@ -1,12 +1,13 @@
 /** 현황판 문구. 알릴 내용을 고르고 문장으로 만든다 */
-import { formatMonthDay } from './dates.js';
-import { PLACE_TYPE } from './place.js';
+import { formatMonthDay } from '../../domain/dates.js';
+import { PLACE_TYPE } from '../../domain/place.js';
+import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 
 const SEPARATOR = ' · ';
 /** 폭 360px 휴대폰에서 두 줄에 들어가는 글자 수 */
 const MAX_STATUS_LENGTH = 48;
 
-const isUrgent = (notice) => notice.deadline().level === 'urgent';
+const isUrgent = (notice) => notice.deadline().level === DEADLINE_LEVEL.URGENT;
 
 /**
  * 실종 위치 주변의 현황. 상태줄과 버튼 문구의 근거로 쓴다.
@@ -88,7 +89,7 @@ export const missingConditionText = ({ species, lostDay }) => {
 
 /** 다음에 할 일을 알리는 버튼 이름. 신규 공고가 있으면 카드도 신규부터 보여 준다 */
 export const reviewButtonLabel = ({ unansweredCount, newCount }) => {
-  if (unansweredCount === 0) return '대응 방법 보기';
+  if (unansweredCount === 0) return '연락처·대응 방법';
   return newCount > 0 ? `신규 ${newCount}마리 확인` : '공고 확인하기';
 };
 

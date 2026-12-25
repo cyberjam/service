@@ -1,6 +1,7 @@
 /** 대응 방법 화면의 모든 구역이 함께 쓰는 검색 상황을 계산한다 */
 import { RADIUS_STEPS_KM } from '../../config.js';
-import { addDays, formatMonthDay } from '../../domain/dates.js';
+import { formatMonthDay } from '../../domain/dates.js';
+import { earliestFoundDay } from '../../domain/foundDay.js';
 import { SPECIES_LABEL } from '../../domain/notice.js';
 import { describeArea } from '../../domain/place.js';
 
@@ -57,11 +58,11 @@ const toShortDistrictName = (district) => {
   return district.split(' ').pop() || UNKNOWN_DISTRICT;
 };
 
-/** 발견일을 하루 빠르게 적는 보호소가 있어 실종 전날 발견분부터 검색한다 */
+/** 검색에 포함된 첫 발견일. 수집 범위보다 이를 수 없다 */
 const findSearchStart = (lostDay, firstDay) => {
   if (!lostDay) return firstDay;
-  const dayBeforeLoss = addDays(lostDay, -1);
-  return dayBeforeLoss > firstDay ? dayBeforeLoss : firstDay;
+  const earliestDay = earliestFoundDay(lostDay);
+  return earliestDay > firstDay ? earliestDay : firstDay;
 };
 
 const summarizeSearch = ({ place, radiusKm, species }) => ({

@@ -3,11 +3,11 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DataCoverage } from '../../site/static/js/domain/dataCoverage.js';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
-import { summarizeNearby } from '../../site/static/js/domain/statusText.js';
 import {
   describeNearby,
   describeOverview,
 } from '../../site/static/js/ui/panel/headline.js';
+import { summarizeNearby } from '../../site/static/js/ui/panel/statusText.js';
 import {
   createCatalog,
   createRecord,

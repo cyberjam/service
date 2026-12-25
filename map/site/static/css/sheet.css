@@ -160,9 +160,11 @@
 
 /* ── 본문 ── */
 
+/* 내용이 화면보다 길어도 사진 자리의 안내가 잘리지 않게 줄 높이를 내용에 맞춘다 */
 .sheet-body {
   display: grid;
   flex: 1;
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 14px;
   min-height: 0;
@@ -176,7 +178,7 @@
   --photo-height: var(--photo-height-below-strip);
 }
 
-/* 다음 공고(inr)와 이전 공고(inl)로 넘긴 방향을 보여 준다 */
+/* 다음 공고는 오른쪽에서, 이전 공고는 왼쪽에서 들어온다 */
 .sheet-body.from-right {
   animation: slide-from-right 0.22s ease-out;
 }
@@ -248,22 +250,33 @@
   object-fit: contain;
 }
 
+.photo-viewer:has(.photo-message) {
+  height: auto;
+  min-height: var(--photo-height);
+}
+
+/* 왼쪽 위의 공고 기간 표시(.deadline)와 겹치지 않게 위를 비운다 */
 .photo-viewer .photo-message {
   display: grid;
   gap: 10px;
   justify-items: center;
-  padding: 20px;
+  padding: 46px 20px 14px;
   color: var(--color-text-soft);
   text-align: center;
 }
 
-.photo-viewer .photo-message button {
+.photo-viewer .photo-message button,
+.photo-viewer .photo-message a {
+  display: grid;
+  place-items: center;
   min-height: var(--touch-target);
   padding: 0 18px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
   box-shadow: 0 1px 5px var(--color-shadow);
+  color: var(--color-text);
   font-weight: 700;
+  text-decoration: none;
 }
 
 .deadline {
@@ -435,10 +448,15 @@
   font-size: var(--text-label);
 }
 
-.facts strong {
-  display: block;
+.phone-number {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-height: var(--touch-target);
+  color: var(--color-accent-text);
   font-size: var(--text-strong);
   font-variant-numeric: tabular-nums;
+  font-weight: 700;
 }
 
 .facts small {

@@ -4,14 +4,14 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { DataCoverage } from '../../site/static/js/domain/dataCoverage.js';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
 import { PLACE_TYPE } from '../../site/static/js/domain/place.js';
+import { VERDICT } from '../../site/static/js/domain/verdict.js';
 import {
   leadText,
   missingConditionText,
   nearbyStatus,
   reviewButtonLabel,
   summarizeNearby,
-} from '../../site/static/js/domain/statusText.js';
-import { VERDICT } from '../../site/static/js/domain/verdict.js';
+} from '../../site/static/js/ui/panel/statusText.js';
 import {
   createCatalog,
   createRecord,
@@ -180,7 +180,7 @@ test('버튼은 다음에 할 일을 알려 준다', () => {
   );
   assert.equal(
     reviewButtonLabel({ unansweredCount: 0, newCount: 0 }),
-    '대응 방법 보기',
+    '연락처·대응 방법',
   );
 });
 

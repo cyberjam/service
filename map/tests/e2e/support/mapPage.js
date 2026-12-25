@@ -16,7 +16,7 @@ export class MapPage {
     this.status = page.locator('#panel-status');
     this.count = page.locator('#panel-count');
     this.lostDaySelect = page.getByLabel('실종일', { exact: true });
-    /** 상황에 따라 '공고 확인하기', '신규 3마리 확인', '대응 방법 보기' 로 바뀐다 */
+    /** 상황에 따라 '공고 확인하기', '신규 3마리 확인', '연락처·대응 방법' 으로 바뀐다 */
     this.nextButton = page.locator('#review-button');
     this.toast = page.getByRole('status');
     this.pins = page.locator('.pin');
@@ -72,15 +72,6 @@ export class MapPage {
   /** @param {number} daysAgo  오늘은 0 */
   async selectLostDay(daysAgo) {
     await this.lostDaySelect.selectOption(addDays(today(), -daysAgo));
-  }
-
-  /**
-   * Leaflet 은 확대 애니메이션이 끝나기 전에 누른 버튼을 무시하므로 끝날 때까지 기다린다.
-   * @param {string} name  '지도 확대', '지도 축소'
-   */
-  async clickZoomButton(name) {
-    await this.page.getByRole('button', { name }).click();
-    await expect(this.page.locator('.leaflet-zoom-anim')).toHaveCount(0);
   }
 
   /** 검색 반경을 나타내는 원의 너비. 지도를 확대하면 커진다 */

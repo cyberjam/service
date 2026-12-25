@@ -261,10 +261,10 @@ export class SearchBox {
   }
 
   #choose(place) {
-    const { notice } = this.#result;
+    const { message } = this.#result;
     this.#close();
     this.#input.blur();
     this.#app.setPlace(place.toPlace());
-    if (notice) this.#app.toast(notice);
+    if (message) this.#app.toast(message);
   }
 }

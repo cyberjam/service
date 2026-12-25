@@ -27,6 +27,7 @@ import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
 import { FilterChips } from './ui/filterChips.js';
 import { Replay } from './ui/replay.js';
+import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
 import { ShareButton } from './ui/shareButton.js';
 import { Sheet } from './ui/sheet/sheet.js';
@@ -37,7 +38,7 @@ const byId = (id) => document.getElementById(id);
 
 /**
  * 화면 요소를 연결하고 사용자 동작을 처리한다.
- * 화면 요소는 서로를 직접 바꾸지 않고 이 클래스의 메서드만 부른다.
+ * 실종 조건과 공고별 응답은 이 클래스의 메서드로만 바꾸고, 바뀌면 화면 전체를 다시 그린다.
  */
 export class App {
   #store;
@@ -72,8 +73,8 @@ export class App {
     if (this.state.place) {
       this.#store.update(resumeVisit(this.catalog, this.state));
     }
-    const shared = this.#readSharedSearch();
-    if (shared) this.#applySharedSearch(shared);
+    const sharedChanges = this.#readSharedChanges();
+    if (sharedChanges) this.#applySharedChanges(sharedChanges);
     this.#showFirstView();
     this.#store.subscribe(() => this.#refresh());
     this.#connectMap();
@@ -98,14 +99,15 @@ export class App {
     this.#toastWithUndo('실종 위치를 초기화했어요', previous);
   }
 
-  /** @param {string|null} species  null 이면 종류와 외형 조건을 모두 해제한다 */
   setSpecies(species) {
     this.#interrupt();
-    this.#store.update(
-      species === null
-        ? clearFilters(this.catalog, this.state)
-        : selectSpecies(this.catalog, this.state, species),
-    );
+    this.#store.update(selectSpecies(this.catalog, this.state, species));
+  }
+
+  /** 동물 종류와 외형 조건을 모두 해제한다 */
+  clearFilters() {
+    this.#interrupt();
+    this.#store.update(clearFilters(this.catalog, this.state));
   }
 
   /** 선택된 종류를 다시 누르면 선택을 해제한다 */
@@ -126,7 +128,7 @@ export class App {
 
   setRadius(radiusKm) {
     this.closeSheet();
-    this.#store.update(selectRadius(this.state, radiusKm));
+    this.#store.update(selectRadius(radiusKm));
     this.flyToSearchArea();
   }
 
@@ -193,7 +195,7 @@ export class App {
 
   /** 반경을 넓히고 바로 공고 확인으로 이어간다 */
   expandRadius(radiusKm) {
-    this.#store.update(selectRadius(this.state, radiusKm));
+    this.#store.update(selectRadius(radiusKm));
     this.openNearby();
   }
 
@@ -211,6 +213,17 @@ export class App {
     this.metrics.trackNoticeView(notice, this.state);
     if (!this.finder.isNew(notice)) return;
     this.#store.update(acknowledgeNotice(this.state, notice));
+  }
+
+  // ── 지도 ───────────────────────────────────────────────
+
+  /**
+   * 핀을 그리고, 핀에 가리지 않는 자리에 지명을 다시 적는다.
+   * @param {object} [animation]  PinLayer.render 의 옵션
+   */
+  renderPins(animation) {
+    this.pins.render(animation);
+    this.mapView.renderPlaceNames(this.pins.anchors);
   }
 
   // ── 알림 ───────────────────────────────────────────────
@@ -252,11 +265,10 @@ export class App {
   }
 
   #connectMap() {
-    this.mapView.onMoveEnd(() => this.#renderPins());
-    this.mapView.onZoomStart(() => this.mapView.hidePlaceNames());
+    this.mapView.onMoveEnd(() => this.renderPins());
     this.mapView.onBackgroundTap(() => this.closeSheet());
     this.mapView.onUserMove(() => {
-      if (this.replay.mode === 'intro') this.replay.pause();
+      if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
     });
     this.mapView.onLongPress((point, afterRelease) =>
       this.#placeByLongPress(point, afterRelease),
@@ -275,9 +287,9 @@ export class App {
 
   #connectWindow() {
     window.addEventListener('hashchange', () => {
-      const shared = this.#readSharedSearch();
-      if (!shared) return;
-      this.#applySharedSearch(shared);
+      const sharedChanges = this.#readSharedChanges();
+      if (!sharedChanges) return;
+      this.#applySharedChanges(sharedChanges);
       this.flyToSearchArea();
     });
     document.addEventListener('visibilitychange', () => {
@@ -299,7 +311,7 @@ export class App {
     this.searchBox.render();
     this.filterChips.render();
     this.statusPanel.render();
-    this.#renderPins(pinAnimation);
+    this.renderPins(pinAnimation);
     this.#writeAddress();
   }
 
@@ -309,11 +321,6 @@ export class App {
     this.statusPanel.render();
     this.#fitMap({ animate: false });
     this.#refresh({ pop: false });
-  }
-
-  #renderPins(animation) {
-    this.pins.render(animation);
-    this.mapView.renderPlaceNames(this.pins.anchors);
   }
 
   /** 상태를 바꾸고, 그 결과 반경이 달라졌을 때만 지도를 다시 맞춘다 */
@@ -367,17 +374,19 @@ export class App {
     window.history.replaceState(window.history.state, '', address);
   }
 
-  /** 공유 링크나 북마크의 실종 조건. 없거나 지금과 같으면 null */
-  #readSharedSearch() {
+  /** 공유 링크나 북마크를 적용했을 때 바뀔 상태. 바뀌는 실종 조건이 없으면 null */
+  #readSharedChanges() {
     const shared = fromShareHash(window.location.hash);
     if (!shared) return null;
-    return toShareHash(shared) === toShareHash(this.state) ? null : shared;
+    const changes = applySharedSearch(this.catalog, this.state, shared);
+    const applied = { ...this.state, ...changes };
+    return toShareHash(applied) === toShareHash(this.state) ? null : changes;
   }
 
-  #applySharedSearch(shared) {
+  #applySharedChanges(changes) {
     const previous = this.state;
     this.#returnToOverview();
-    this.#store.update(applySharedSearch(this.catalog, previous, shared));
+    this.#store.update(changes);
     this.metrics.track(EVENTS.SHARED_LINK_OPENED);
     if (previous.place) {
       this.#toastWithUndo('링크의 실종 조건을 적용했어요', previous);

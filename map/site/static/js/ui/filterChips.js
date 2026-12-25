@@ -35,7 +35,7 @@ const createSelectChip = ({ name, label, options, value }, onSelect) => {
   const selected = options.find((option) => option.value === value);
   return element(
     'label',
-    selected ? 'chip on' : 'chip',
+    selected ? 'chip selected' : 'chip',
     selected ? selected.label : label,
     icon('down', ARROW_SIZE),
     select,
@@ -104,7 +104,7 @@ export class FilterChips {
   /** 전체 보기. 고른 조건을 맨 앞에 두어 옆으로 넘기지 않아도 보이게 한다 */
   #createFilterChips(speciesFilters, criteria) {
     const speciesChips = speciesFilters.map((filter) =>
-      createSpeciesChip(filter, (species) => this.#app.setSpecies(species)),
+      createSpeciesChip(filter, (species) => this.#selectSpecies(species)),
     );
     const unselected = criteria.filter((criterion) => !hasValue(criterion));
     return [
@@ -127,6 +127,12 @@ export class FilterChips {
     return button('chip', `제외한 ${rejectedCount}마리 복원`, () =>
       this.#app.restoreRejected(),
     );
+  }
+
+  /** '전체'(null)를 누르면 외형 조건까지 해제한다 */
+  #selectSpecies(species) {
+    if (species === null) this.#app.clearFilters();
+    else this.#app.setSpecies(species);
   }
 
   #selectAppearance(name, value) {

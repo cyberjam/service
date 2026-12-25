@@ -1,6 +1,7 @@
 /** 체크리스트의 할 일: 제목, 설명, 외부 링크. 보호소 연락처 항목은 guideContactText.js 에 있다 */
-import { OFFICIAL_LINKS, REFRESH_SCHEDULE } from '../../config.js';
+import { OFFICIAL_LINKS } from '../../config.js';
 import { SPECIES } from '../../domain/notice.js';
+import { REFRESH_SCHEDULE_TEXT } from '../../domain/refreshSchedule.js';
 import { hasOfficialSiteLink, officialSiteLink } from './guideActions.js';
 import { joinText } from './guideText.js';
 
@@ -52,7 +53,7 @@ export const COMMUNITY_POST = {
 export const describeRecheck = (situation) => ({
   title: '신규 공고 재확인',
   text: joinText(
-    `공고는 ${REFRESH_SCHEDULE} 갱신돼요.`,
+    `공고는 ${REFRESH_SCHEDULE_TEXT} 갱신돼요.`,
     '주말·연휴에는 공고 등록이 지연돼요.',
     '이 페이지를 북마크하거나 홈 화면에 추가하면 다음 방문 때 신규 공고부터 보여 드려요.',
   ),

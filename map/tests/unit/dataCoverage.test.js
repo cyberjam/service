@@ -20,10 +20,10 @@ test('수집 시각을 문구로 바꾼다', () => {
   assert.equal(coverage().collectedTime, '09:17');
 });
 
-test('야간 미갱신은 정상으로, 그보다 길면 지연으로 본다', () => {
+test('밤새 갱신하지 않은 것은 정상, 하루 넘게 갱신하지 않으면 지연으로 본다', () => {
   const isStaleAt = (collectedAt) => coverage('', { collectedAt }).isStale;
   assert.equal(isStaleAt('2026-12-24 21:17'), false);
-  assert.equal(isStaleAt('2026-12-24 19:17'), true);
+  assert.equal(isStaleAt('2026-12-23 21:17'), true);
 });
 
 test('수집 범위보다 먼저 실종됐으면 볼 수 없는 기간을 알려 준다', () => {

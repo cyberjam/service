@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { CONTACT_BASIS } from '../../site/static/js/domain/shelterDirectory.js';
 import {
+  contactKind,
   describeContact,
   describeContactTask,
   describePublicOffice,
@@ -27,9 +28,19 @@ test('관할 보호소를 찾지 못하면 관할을 문의할 곳을 안내한�
 
 test('120 이 없는 지역에는 시·군·구청 당직실을 안내한다', () => {
   const officeOf = (district) =>
-    describePublicOffice(createSituation({ district }));
+    describePublicOffice(createSituation({ district }))
+      .map((part) => part.label ?? part)
+      .join('');
   assert.match(officeOf('인천 부평구'), /^연결이 안 되면 120에 문의하세요/);
   assert.match(officeOf('경기 고양시'), /^야간·휴일에는 시·군·구청 당직실/);
+});
+
+test('관할을 알 수 없을 때만 인접 보호소로 소개한다', () => {
+  assert.equal(
+    contactKind({ basis: CONTACT_BASIS.RECENT_NOTICES }),
+    '관할 보호소',
+  );
+  assert.equal(contactKind({ basis: CONTACT_BASIS.NEAREST }), '인접 보호소');
 });
 
 test('관할 보호소는 담당한 공고 비율과 등록 소요 일수를 알려 준다', () => {

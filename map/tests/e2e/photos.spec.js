@@ -5,12 +5,18 @@ const FIRST_PHOTOS = '**/photo/*-1.webp';
 const SECOND_PHOTOS = '**/photo/*-2.webp';
 const FAILURE_MESSAGE = '사진을 불러오지 못했어요.';
 
-/** 사진이 여러 장인 공고가 나올 때까지 넘기고, 다른 사진을 보는 버튼을 돌려준다 */
+/** 찾는 내용이 있는 공고가 나올 때까지 카드를 넘긴다 */
+const findCardWith = async (map, target) => {
+  if (await target.isVisible()) return;
+  await map.sheet.getByRole('button', { name: '다음 공고' }).click();
+  await findCardWith(map, target);
+};
+
+/** 사진이 여러 장인 공고를 찾고, 다른 사진을 보는 버튼을 돌려준다 */
 const findNoticeWithPhotos = async (map) => {
   const pageButton = map.sheet.getByRole('button', { name: /다른 사진 보기$/ });
-  if (await pageButton.isVisible()) return pageButton;
-  await map.sheet.getByRole('button', { name: '다음 공고' }).click();
-  return findNoticeWithPhotos(map);
+  await findCardWith(map, pageButton);
+  return pageButton;
 };
 
 const touchAt = (clientX) => {
@@ -20,7 +26,20 @@ const touchAt = (clientX) => {
 
 test.beforeEach(async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
-  await map.speciesButton('강아지').click();
+});
+
+test('사진이 없는 공고에서는 보호소에 바로 전화할 수 있다', async ({
+  map,
+  page,
+}) => {
+  await map.startReview();
+  const message = page.locator('.photo-message', {
+    hasText: '사진을 불러올 수 없는 공고예요',
+  });
+  await findCardWith(map, message);
+  await expect(
+    message.getByRole('link', { name: /전화 걸기$/ }),
+  ).toHaveAttribute('href', /^tel:[\d-]+$/);
 });
 
 test('스와이프하는 사이에 카드를 닫아도 오류가 나지 않는다', async ({

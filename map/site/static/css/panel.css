@@ -209,12 +209,14 @@
 
 .control-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
+/* 선택지가 늘어 자리가 모자라면 글자를 세로로 쪼개는 대신 다음 줄로 내린다 */
 .control-row .primary-button {
-  flex: 1;
+  flex: 1 0 80px;
 }
 
 .choice-group {
@@ -226,7 +228,7 @@
 
 .choice-group button {
   min-width: 40px;
-  min-height: 40px;
+  min-height: var(--touch-target);
   padding: 0 9px;
   border-radius: 10px;
   color: var(--color-text-soft);

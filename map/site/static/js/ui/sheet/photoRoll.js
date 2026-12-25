@@ -17,7 +17,7 @@ export class PhotoRoll {
   #pageIndex = 0;
 
   /**
-   * @param {Notice} notice
+   * @param {ProtectedNotice} notice
    * @param {() => void} onLoad  사진이 로드될 때마다 호출한다
    */
   constructor({ photoList, breedLabel }, onLoad) {

@@ -82,6 +82,7 @@ test('종료된 공고와 가린 사진, 없는 사진을 센다', () => {
   });
   const [, ended] = sections.get('공고 종료 후 절차');
   assert.match(ended, /보호 중인 동물이 1마리 있어요/);
+  assert.match(ended, /빨간 핀은 2일 이내 종료/);
   const [photos] = sections.get('사진');
   assert.match(photos, /노출된 1마리의 사진은 가림 처리/);
   assert.match(photos, /2마리는 원본 서버에서/);
@@ -90,7 +91,10 @@ test('종료된 공고와 가린 사진, 없는 사진을 센다', () => {
 test('방문 통계는 실제로 집계하는 배포에서만 안내한다', () => {
   const privacyText = (options) =>
     createSections(options).get('개인정보').join(' ');
-  assert.match(privacyText({ goatcounterCode: 'example' }), /익명으로 집계/);
+  assert.match(
+    privacyText({ goatcounterCode: 'example' }),
+    /GoatCounter에서 익명으로 집계/,
+  );
   assert.doesNotMatch(privacyText(), /집계/);
   assert.match(privacyText(), /GitHub은 보안 목적으로 접속 IP를 기록/);
 });

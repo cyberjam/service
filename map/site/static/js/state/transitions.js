@@ -1,8 +1,8 @@
-import { NO_APPEARANCE } from '../domain/appearance.js';
-import { SPECIES } from '../domain/notice.js';
+import { keepForSpecies, NO_APPEARANCE } from '../domain/appearance.js';
 import { pruneKnownIds, snapshotNearbyIds } from '../domain/noticeHistory.js';
 import { chooseRadius } from '../domain/searchRadius.js';
 import { VERDICT } from '../domain/verdict.js';
+import { createInitialState } from './searchState.js';
 
 /**
  * 사용자 동작에 따른 상태 변화를 계산하는 순수 함수 모음.
@@ -15,19 +15,39 @@ const withRadius = (catalog, state, changes) => ({
   ...chooseRadius(catalog, { ...state, ...changes }),
 });
 
+const isSamePosition = (place, other) =>
+  place?.lng === other.lng && place.lat === other.lat;
+
+/** 같은 위치를 다시 지정했으면 그동안 확인하지 않은 신규 공고를 계속 신규로 표시한다 */
+const knownIdsAt = (catalog, state, place) =>
+  state.knownNoticeIds && isSamePosition(state.place, place)
+    ? state.knownNoticeIds
+    : snapshotNearbyIds(catalog, place);
+
 export const selectPlace = (catalog, state, place) =>
   withRadius(catalog, state, {
     place,
-    knownNoticeIds: snapshotNearbyIds(catalog, place),
+    isRadiusChosen: false,
+    knownNoticeIds: knownIdsAt(catalog, state, place),
   });
 
-/** 공유 링크에 담긴 실종 조건을 적용한다 */
-export const applySharedSearch = (catalog, state, shared) =>
-  withRadius(catalog, state, {
+/**
+ * 공유 링크나 북마크에 담긴 실종 조건을 적용한다.
+ * 위치만 지정하고 북마크한 뒤에 다른 조건을 선택했을 수 있어, 같은 위치면 링크에 없는
+ * 조건은 지금 값을 유지한다.
+ */
+export const applySharedSearch = (catalog, state, shared) => {
+  const isSamePlace = isSamePosition(state.place, shared.place);
+  const kept = isSamePlace ? state : createInitialState();
+  const species = shared.species ?? kept.species;
+  return withRadius(catalog, state, {
     ...shared,
-    appearance: NO_APPEARANCE,
-    knownNoticeIds: snapshotNearbyIds(catalog, shared.place),
+    species,
+    lostDay: shared.lostDay || kept.lostDay,
+    appearance: keepForSpecies(kept.appearance, species),
+    knownNoticeIds: knownIdsAt(catalog, state, shared.place),
   });
+};
 
 /** 다시 방문했을 때, 그사이 바뀐 공고에 맞춰 저장된 상태를 정리한다 */
 export const resumeVisit = (catalog, state) =>
@@ -35,15 +55,11 @@ export const resumeVisit = (catalog, state) =>
     knownNoticeIds: pruneKnownIds(catalog, state.knownNoticeIds),
   });
 
-/** 다른 종류의 품종, 고양이에게 의미 없는 크기 조건은 남기지 않는다 */
+/** 외형 조건은 바꾼 종류에도 의미가 있는 것만 남긴다 */
 export const selectSpecies = (catalog, state, species) =>
   withRadius(catalog, state, {
     species,
-    appearance: {
-      ...state.appearance,
-      breed: '',
-      size: species === SPECIES.CAT ? '' : state.appearance.size,
-    },
+    appearance: keepForSpecies(state.appearance, species),
   });
 
 /** 동물 종류와 외형 조건을 모두 해제한다 */
@@ -53,12 +69,12 @@ export const clearFilters = (catalog, state) =>
 export const selectLostDay = (catalog, state, lostDay) =>
   withRadius(catalog, state, { lostDay });
 
-/** 사용자가 고른 반경을 그대로 적용한다. 지명의 크기에 맞춘 자동 확대는 끈다 */
-export const selectRadius = (state, radiusKm) => ({
+/** 사용자가 선택한 반경을 그대로 적용한다 */
+export const selectRadius = (radiusKm) => ({
   radiusKm,
   preferredRadiusKm: radiusKm,
+  isRadiusChosen: true,
   expandedFromKm: 0,
-  place: state.place && { ...state.place, radiusKm: 0 },
 });
 
 /** 공고에 대한 응답을 기록한다. verdict 가 없으면 응답을 지운다 */

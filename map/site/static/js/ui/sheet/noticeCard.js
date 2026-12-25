@@ -4,7 +4,7 @@ import { formatMonthDay } from '../../domain/dates.js';
 import { shortenRegion } from '../../domain/korean.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, externalLink } from '../dom.js';
-import { createCallBox, createCallLink } from './callBox.js';
+import { createCallBox, createCallLink, createPhoneNumber } from './callBox.js';
 import {
   describeAnimal,
   describeFoundDay,
@@ -63,7 +63,7 @@ const createProfile = (notice, { place }) =>
   );
 
 /** 카드에 표시할 공고 정보. 빈 안내(notes)는 표시하지 않는다 */
-const listFacts = (notice, { state, catalog }) => [
+const listFacts = (app, notice) => [
   {
     label: '발견 장소',
     value: notice.foundPlace,
@@ -72,24 +72,24 @@ const listFacts = (notice, { state, catalog }) => [
   {
     label: '보호소',
     value: notice.shelter.name,
-    tel: notice.shelter.tel,
+    link: createPhoneNumber(app, notice, 'phone-number'),
     notes: [notice.shelter.address],
   },
   { label: '특이사항', value: describeRemark(notice) },
   {
     label: '발견일',
     value: formatMonthDay(notice.foundDay),
-    notes: [foundDayNote(notice, state)],
+    notes: [foundDayNote(notice, app.state)],
   },
   {
     label: '공고 기간',
     value: describePeriod(notice),
-    notes: [periodNote(notice, catalog.meta.lastDay)],
+    notes: [periodNote(notice, app.catalog.meta.lastDay)],
   },
   { label: '공고번호', value: notice.noticeNo },
 ];
 
-const createFact = ({ label, value, tel, notes = [] }) =>
+const createFact = ({ label, value, link, notes = [] }) =>
   element(
     'div',
     '',
@@ -98,7 +98,7 @@ const createFact = ({ label, value, tel, notes = [] }) =>
       'dd',
       '',
       value,
-      tel && element('strong', '', tel),
+      link,
       ...notes.filter(Boolean).map((note) => element('small', '', note)),
     ),
   );
@@ -110,7 +110,7 @@ const createBody = (app, notice, photo) =>
     isCandidate(app, notice) && createCallBox(app, notice),
     photo,
     createProfile(notice, app.state),
-    element('dl', 'facts', ...listFacts(notice, app).map(createFact)),
+    element('dl', 'facts', ...listFacts(app, notice).map(createFact)),
     externalLink(
       'secondary-button',
       '현재 상태 확인 (공식 사이트)',
@@ -151,7 +151,7 @@ const createFooter = (app, session, { onAnswer, onNext }) => {
       ? button('answer-hold', '다음 공고', onNext)
       : button('answer-hold', '보류', () => onAnswer(VERDICT.HELD)),
     isCalling
-      ? createCallLink(app, notice, 'answer-yes')
+      ? createCallLink(app, notice, { className: 'answer-yes' })
       : button('answer-yes', '우리 아이 같아요', () =>
           onAnswer(VERDICT.CANDIDATE),
         ),

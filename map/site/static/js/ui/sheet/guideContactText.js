@@ -10,12 +10,19 @@ const CALL_CENTER_REGIONS = ['서울', '인천'];
 
 const CALL_CENTER = {
   name: '120',
-  note: '연결이 안 되면 120에 문의하세요.',
+  note: ['연결이 안 되면 ', { label: '120', tel: '120' }, '에 문의하세요. '],
 };
 const DISTRICT_OFFICE = {
   name: '시·군·구청',
-  note: '야간·휴일에는 시·군·구청 당직실에 유기동물 담당자 연결을 요청하세요.',
+  note: [
+    '야간·휴일에는 시·군·구청 당직실에 유기동물 담당자 연결을 요청하세요. ',
+  ],
 };
+const COUNSELING_CENTER_NOTE = [
+  '동물보호상담센터 ',
+  { label: '1577-0954', tel: '1577-0954' },
+  ' (평일 9~18시, 공휴일 휴무)',
+];
 
 const SHELTER_REQUEST = joinText(
   '“비슷한 동물이 입소하면 연락해 주세요”라고 요청해 두세요.',
@@ -47,12 +54,15 @@ export const describeContactTask = (contacts, situation) => {
   };
 };
 
-/** 보호소와 연결되지 않을 때 문의할 연락처 */
-export const describePublicOffice = (situation) =>
-  joinText(
-    findPublicOffice(situation).note,
-    '동물보호상담센터 1577-0954 (평일 9~18시, 공휴일 휴무)',
-  );
+/** 보호소와 연결되지 않을 때 문의할 연락처. 문자열과 전화 링크({ label, tel })를 섞은 배열이다 */
+export const describePublicOffice = (situation) => [
+  ...findPublicOffice(situation).note,
+  ...COUNSELING_CENTER_NOTE,
+];
+
+/** 관할 보호소를 찾지 못했으면 가까운 보호소로 대신 안내한다 */
+export const contactKind = ({ basis }) =>
+  basis === CONTACT_BASIS.NEAREST ? '인접 보호소' : '관할 보호소';
 
 const describeRegistration = ({ registrationDays }) => {
   if (registrationDays === null) return '';

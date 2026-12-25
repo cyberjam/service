@@ -23,6 +23,19 @@ test('종류를 고르면 전체 공고를 거른다', async ({ map, page }) => 
   await expect(map.status).toHaveText(showsAll);
 });
 
+test('색상을 고르면 칩을 강조하고 공고를 거른다', async ({ map, page }) => {
+  const showsAll = await map.status.innerText();
+  const colorSelect = page.getByRole('combobox', { name: '색상' });
+  const chip = page.locator('.chip', { has: colorSelect });
+  const plainBackground = await chip.evaluate(
+    (node) => getComputedStyle(node).backgroundColor,
+  );
+
+  await colorSelect.selectOption({ index: 1 });
+  await expect(map.status).not.toHaveText(showsAll);
+  await expect(chip).not.toHaveCSS('background-color', plainBackground);
+});
+
 test('최근 2주 공고를 날짜별로 볼 수 있다', async ({ map, page }) => {
   await page.getByRole('button', { name: '최근 2주 공고 재생' }).click();
   await page.getByRole('button', { name: '정지' }).click();
@@ -57,6 +70,17 @@ test.describe('파일을 받지 못했을 때', () => {
     await page.goto('./');
     await expect(page.getByText('지도를 불러오지 못했어요.')).toBeVisible();
     await expect(page.getByRole('button', { name: '다시 시도' })).toBeVisible();
+  });
+
+  test('자료를 받은 뒤 화면을 만들다가 멈춰도 안내한다', async ({ page }) => {
+    await page.route('**/js/ui/shareButton.js', (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: 'export class ShareButton { constructor(app) { app.start = () => { throw new Error("시험 오류"); }; } }',
+      }),
+    );
+    await page.goto('./');
+    await expect(page.getByText('지도를 불러오지 못했어요.')).toBeVisible();
   });
 
   test('자료를 다시 받을 수 있다', async ({ page }) => {
