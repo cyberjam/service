@@ -1,6 +1,6 @@
 """입양·기증이 정해진 공고를 찾는 규칙. 제외하지 않고 화면에 표시한다."""
 
-from .matching import FINDER, Rule, verbose
+from .matching import KEEPER, Rule, verbose
 
 ADOPTION_RULES = (
     Rule(
@@ -11,8 +11,8 @@ ADOPTION_RULES = (
                 |예약|가기로|하기로)
             """
         ),
-        catches=("입양 예정", "입양완료(전산처리예정)", "입양대기자 있음"),
-        ignores=("공고중 입양가능", "입양 예정 취소", "입양 보류", "입양 대기중"),
+        catches=("입양 예정", "입양완료(전산처리예정)", "입양대기자 2명"),
+        ignores=("공고 중에도 입양 가능", "입양 예정 취소", "입양 보류", "입양 대기중"),
     ),
     Rule(
         "adoption",
@@ -22,7 +22,7 @@ ADOPTION_RULES = (
             |입양자\s*(?:가|이)?\s*(?:결정|확정|선정|있|정해|대기|나타)
             """
         ),
-        catches=("입양 희망자 있음", "입양자가 결정 났어요", "입양자 선정완료"),
+        catches=("입양 희망자 있음", "입양자가 결정됨", "입양자 선정됨"),
         ignores=("입양자 구함", "입양 문의 환영"),
     ),
     Rule(
@@ -33,13 +33,13 @@ ADOPTION_RULES = (
             \s*(?:중|예정|시작)
             """
         ),
-        catches=("입양전제 임시보호중",),
-        ignores=("입양전제임보가능", "임시보호중"),
+        catches=("입양 전제 임보중",),
+        ignores=("입양 전제 임보 가능", "임시보호중"),
     ),
     Rule(
         "adoption",
         verbose(r"(?:기증|분양)\s*(?:예정|완료|확정|진행\s*중|됨)"),
-        catches=("임시보호 및 기증예정",),
+        catches=("다음 주 기증예정",),
         ignores=("분양샵 앞",),
     ),
     Rule(
@@ -51,12 +51,12 @@ ADOPTION_RULES = (
             """
         ),
         catches=("단체 구조 예정", "동물보호단체 인계예정"),
-        ignores=("구조단체에서 보호",),
+        ignores=("구조단체 보호중",),
     ),
     Rule(
         "adoption",
-        verbose(rf"{FINDER}(?:분|님)?(?:이|가|께서)?\s*입양\s*(?:희망|원|의사)"),
-        catches=("신고자가 입양 희망",),
+        verbose(rf"{KEEPER}입양\s*(?:희망|원|의사)"),
+        catches=("신고자가 입양 희망", "주민이 입양 원함"),
         ignores=("입양 희망하시면 문의",),
     ),
 )

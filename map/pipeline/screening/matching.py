@@ -3,6 +3,7 @@
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import NamedTuple
 
 
 def any_of(words: Iterable[str]) -> str:
@@ -13,6 +14,13 @@ def any_of(words: Iterable[str]) -> str:
 def verbose(pattern: str) -> re.Pattern[str]:
     """띄어쓰기와 줄바꿈을 무시하는 정규식. 원문의 공백은 \\s 로 적는다."""
     return re.compile(pattern, re.VERBOSE)
+
+
+class Match(NamedTuple):
+    """맞은 규칙의 이유와, 문구에서 규칙에 맞은 부분."""
+
+    reason: str
+    words: str
 
 
 @dataclass(frozen=True)
@@ -35,9 +43,10 @@ class Rule:
         return self.pattern.sub(" ", text)
 
 
-def find_reasons(rules: Iterable[Rule], text: str) -> list[str]:
-    """맞은 규칙의 이유. 같은 이유는 한 번만 넣는다."""
-    return list(dict.fromkeys(rule.reason for rule in rules if rule.matches(text)))
+def find_matches(rules: Iterable[Rule], text: str) -> list[Match]:
+    """맞은 규칙마다 처음 맞은 부분."""
+    found = [(rule.reason, rule.pattern.search(text)) for rule in rules]
+    return [Match(reason, match[0]) for reason, match in found if match]
 
 
 # '애교의 소유자', '삐죽털 소유자'처럼 특징을 말하는 '소유자'는 사람이 아니다.
@@ -53,9 +62,19 @@ RELATIVE = any_of(
         *("남편", "아내"),
     )
 )
+
+VILLAGE_HEAD = "(?<![가-힣])(?:이장|통장)"
+# 신고하거나 구조한 사람. 특이사항에서 이 말이 든 마디는 항상 지운다.
 FINDER = any_of(
     (
         *("신고자", "신고인", "민원인", "제보자"),
         *("발견자", "목격자", "습득자", "구조자"),
+        *("사장님", "점주(?![차변])", rf"{VILLAGE_HEAD}(?=님|이\s|께서)"),
     )
 )
+# 동물을 맡아 둘 수 있는 사람. '주민 신고'처럼 흔한 말도 있어, 그 사람의 집이나 보호가
+# 이어서 적힌 경우에만 특이사항의 그 마디와 발견 장소의 번지를 지운다.
+KEEPER_WORDS = (FINDER, VILLAGE_HEAD, "주민", "캣맘", "캣대디")
+KEEPER = rf"{any_of(KEEPER_WORDS)}(?:분|님|들|네)*(?:이|가|께서|의)?\s*"
+KEEPER_HOME = rf"{KEEPER}(?:집|주택|댁|자택|거주)"
+KEPT_BY_KEEPER = rf"{KEEPER}(?:임시로?\s*)?(?:보호(?!소|센터)|임보)"

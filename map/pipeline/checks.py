@@ -4,7 +4,6 @@
 공고 id 와 파일 이름만 적는다.
 """
 
-import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -13,7 +12,9 @@ from typing import Self
 from urllib.parse import quote, unquote
 
 from .notices import COLLECTED_AT_FORMAT
+from .photos import photo_paths
 from .public_api import KST
+from .screening.personal import EMAIL, PHONE_NUMBER, RESIDENT_NUMBER
 from .site_builder import BUILD_FILE, CORE_FILE, MORE_FILE, read_json
 
 MINIMUM_SHOWN_COUNT = 500
@@ -29,10 +30,11 @@ KOREA_LNG_RANGE = (124.5, 132.0)
 KOREA_LAT_RANGE = (33.0, 38.7)
 
 PUBLIC_TEXT_FIELDS = ("remark", "foundPlace")
+# 검수와 같은 식을 쓴다. 더 느슨하면 검수를 통과한 문구 하나 때문에 배포가 멈춘다.
 PERSONAL_DATA = {
-    "전화번호": re.compile(r"(?<![\d-])0\d{1,3}[-.)\s]*\d{3,4}[-.\s]*\d{4}(?![\d-])"),
-    "주민등록번호": re.compile(r"(?<!\d)\d{6}\s*-\s*[1-8]\d{6}(?!\d)"),
-    "이메일": re.compile(r"[\w.+-]+@[\w-]+\.\w+"),
+    "전화번호": PHONE_NUMBER,
+    "주민등록번호": RESIDENT_NUMBER,
+    "이메일": EMAIL,
 }
 
 MAX_EXAMPLES = 5
@@ -110,8 +112,8 @@ def find_sudden_decrease(site: SiteOutput, criteria: CheckCriteria) -> Iterator[
     if shown_count <= previous_count * (1 - MAX_DECREASE_RATIO):
         yield (
             f"표시할 공고가 직전 빌드 {previous_count:,}건에서 "
-            f"{shown_count:,}건으로 줄었습니다. 실제로 줄어든 것이면 "
-            "Actions 캐시를 지우고 다시 실행하세요."
+            f"{shown_count:,}건으로 줄었습니다. 실제로 줄어든 것이면 Run workflow 에서 "
+            "'공고가 크게 줄었어도 배포'를 선택해 실행하세요."
         )
 
 
@@ -131,7 +133,7 @@ def find_missing_photos(site: SiteOutput, _: CheckCriteria) -> Iterator[str]:
     missing_paths = [
         path
         for notice in site.notices
-        for path in _photo_paths(notice)
+        for path in photo_paths(notice["id"], len(notice["photos"]))
         if not (site.directory / path).is_file()
     ]
     if missing_paths:
@@ -208,16 +210,6 @@ def _is_in_korea(lng: float, lat: float) -> bool:
     west, east = KOREA_LNG_RANGE
     south, north = KOREA_LAT_RANGE
     return west <= lng <= east and south <= lat <= north
-
-
-def _photo_paths(notice: dict) -> list[str]:
-    if not notice["photos"]:
-        return []
-    cards = [
-        f"photo/{notice['id']}-{number}.webp"
-        for number in range(1, len(notice["photos"]) + 1)
-    ]
-    return [f"face/{notice['id']}.webp", *cards]
 
 
 def _contains_any(content: bytes, values: set[bytes]) -> bool:

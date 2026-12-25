@@ -2,14 +2,26 @@
 
 import re
 
-from .matching import FINDER, Rule, any_of, find_reasons, verbose
-from .text import tidy
+from .matching import (
+    KEEPER_HOME,
+    KEPT_BY_KEEPER,
+    Match,
+    Rule,
+    any_of,
+    find_matches,
+    verbose,
+)
+from .personal import NAME_RULE, TITLE_RULE
+
+HOME = "home"
+
+# '101호뒤', '집 근처', '소방서 앞'처럼 건물 이름에 이어지는 위치
+LOCATION = any_of(("앞", "옆", "뒤", "인근", "부근", "근처", "주변", "일대", "입구"))
 
 HOUSING_WORDS = (
     *("아파트", "빌라", "마을", "맨션", "연립", "주공", "타운", "단지"),
     *("차", "빌", "APT", "@"),
 )
-LOCATION_WORDS = ("앞", "옆", "뒤", "인근", "부근", "근처", "주변", "입구")
 AFTER_HOUSING = any_of(f"(?<={word})" for word in HOUSING_WORDS)
 # '102동 302호', '빌라 가동', '아파트 2동'. '사당1동', '3동 주민센터'는 행정동이다.
 BUILDING = rf"""
@@ -19,96 +31,120 @@ BUILDING = rf"""
         |{AFTER_HOUSING}\s*(?:\d{{1,4}}|[가나다라마바A-Ha-h])\s?동
     )
     (?!\s*(?:주민센터|행정|사무소|치안))
-    (?=[^가-힣]|$|{"|".join(LOCATION_WORDS)})
+    (?=[^가-힣]|$|{LOCATION})
     (?:\s*\d{{1,4}}\s*호(?:실|(?![가-힣(]))?)?
 """
 # '101호', '지하 2호'. '2호선', '469호(공고)', '2호 공원'은 남긴다.
-ROOM = r"""
-    (?<![\d-])(?<!국도)(?<!국도\s)(?:[Bb]|지하\s*)?\d{1,4}\s*호(?:실)?
-    (?=$|[\s,)/]|앞|옆|문)(?!\s*(?:터널|광장|공원|국도|놀이터|매장|점))
+ROOM = rf"""
+    (?<![\d-])(?<!국도)(?<!국도\s)(?:[Bb]|지하\s*)?\d{{1,4}}\s*호(?:실)?
+    (?=$|[\s,)/]|{LOCATION}|문)(?!\s*(?:터널|광장|공원|국도|놀이터|매장|점))
 """
 ENTRANCE = r"(?<![\d-])\d{1,2}(?:-\d{1,2})?\s*라인(?![가-힣])"
 # '(4층)', '11층에서'. '지하2층 주차장'은 남긴다.
-FLOOR = r"""
-    \(?(?<!지하)(?<!지하\s)(?<![\d-])\d{1,2}\s*층
-    \s*(?:\)|(?=$|[\s,)/]|에|앞|복도))
+FLOOR = rf"""
+    \(?(?<!지하)(?<!지하\s)(?<![\d-])\d{{1,2}}\s*층
+    \s*(?:\)|(?=$|[\s,)/]|에|{LOCATION}|복도))
 """
-UNIT = verbose(f"{BUILDING}|{ROOM}|{ENTRANCE}|{FLOOR}")
+UNIT_RULE = Rule(
+    "unit",
+    verbose(f"{BUILDING}|{ROOM}|{ENTRANCE}|{FLOOR}"),
+    catches=("102동 302호", "견본빌라 가동", "101호뒤", "7-8라인", "3층옆", "(4층)"),
+    ignores=("예시1동 12", "3동 주민센터", "2호선 3번 출구", "지하2층 주차장"),
+)
 MASKED_NUMBER = re.compile(r"\*+(?:-\*+)?")
 
+# 특이사항과 발견 장소에서 모두 개인 집으로 보는 말
+PRIVATE_HOUSE = rf"""
+    자택|민가|(?:단독|전원|다세대|다가구|연립|농가|개인)\s*주택
+    |(?:빈|옆|앞|뒷|윗|아랫|시골|이웃|우리|외딴|주인|가정|남의|농가)\s?집
+    |{KEEPER_HOME}|(?<![가-힣])댁|[가-힣]씨\s?댁
+"""
+INSIDE_HOME = any_of(("마당", "안", "내", "현관", "대문", "테라스", "담"))
+
+# 숫자에 바로 붙은 것만 단위로 본다. '52 주택', '52주택'의 '주'는 단위가 아니다.
 COUNTED_THINGS = (
-    *("로", "동", "호선", "단지", "차", "층", "마리", "두", "개", "명", "회"),
-    *("살", "세", "년", "월", "일", "주", "시", "분", "점"),
-    *("kg", "㎏", "km", "m", "미터"),
+    *("로", "가(?![가-힣])", "동", "리", "구", "반", "호선", "단지", "차", "층"),
+    *("마리", "두", "개", "명", "회", "살", "세", "점", "kg", "㎏", "km", "cm", "m"),
+    *("미터", "년", "월", "일(?!대)", "주(?!택|차|민|변)", "시", "분"),
 )
 # '중앙로 12-3', '견본리 산 19'. '1길 22', '견본로 11번길'의 숫자는 길 이름이다.
 STREET_NUMBER = verbose(
     rf"""
-    (?P<street>(?:로|길|리|동|가|읍|면)\s*)
+    (?P<street>(?:로|길|리|동|읍|면|(?<=\d)가)\s*)
     (?:산\s*)?\d{{1,5}}(?:-\d{{1,4}})?(?:\s*번지)?
-    (?!\d|-\d|\s*(?:번?[가-하]?길|{"|".join(COUNTED_THINGS)}))
+    (?!\d|-\d|(?:\s*번)?[가-하]?길(?!가|옆)|{any_of(COUNTED_THINGS)})
     """
 )
+# '견본마을 52-3 주택'처럼 길·리 이름 없이 적힌 번지
 LONE_NUMBER = verbose(
-    r"""
-    (?<![\d-])\d{1,5}(?:-\d{1,4})?(?:\s*번지)?
-    (?=\s*(?:$|[,/()]|인근|부근|근처|주변|앞|뒤|옆|일대))
+    rf"""
+    (?<![\d-])\d{{1,5}}(?:-\d{{1,4}})?(?:\s*번지)?
+    (?=\s*(?:$|[,/()]|{LOCATION}|집|주택|{PRIVATE_HOUSE}))
     """
 )
 
+PRIVATE_HOUSE_RULE = Rule(
+    HOME,
+    verbose(PRIVATE_HOUSE),
+    catches=(
+        *("예시길 12 자택", "예시길 12 민가 앞", "예시길 12 단독주택"),
+        *("예시길 12 전원주택", "예시길 12 다세대주택", "예시길 12 다가구주택"),
+        *("예시길 12 연립주택", "예시길 12 농가주택", "예시길 12 개인주택"),
+        *("견본마을 12 빈집", "견본마을 12 옆집", "예시길 12 시골집"),
+        *("예시길 12 외딴집", "예시길 12 가정집", "예시길 12 농가집"),
+        *("예시길 12 신고자 주택", "예시길 12 주민분 집", "예시길 12 이장님 댁"),
+        *("예시길 12 김씨댁", "예시길 12 댁"),
+    ),
+    ignores=("주택가를 배회", "예시댁내장수술"),
+)
+# 특이사항에서 개인 집에서 발견했다고 보는 말
 HOME_RULES = (
+    PRIVATE_HOUSE_RULE,
     Rule(
-        "home",
+        HOME,
         verbose(
             r"""
             (?<![가-힣])집(?!고양이|냥이|중|사|\s*나[온간]|\s*나와
                 |[을이]?\s*(?:찾|필요)|에서\s*살고|으로\s*(?:가고|돌아))
-            |(?:빈|옆|앞|뒷|윗|아랫|시골|이웃|우리|외딴|주인|가정|남의|농가)\s?집
             """
         ),
-        catches=("집 마당에서 발견", "빈집 배회", "옆집 창고"),
-        ignores=("작은 몸집, 고집이 셈", "집고양이", "집나온지 얼마 안된 듯"),
+        catches=("집 마당에서 발견", "집으로 들어옴"),
+        ignores=("작은 몸집, 고집이 셈", "집고양이", "집나온지 오래된 듯"),
     ),
     Rule(
-        "home",
+        HOME,
         verbose(
             rf"""
-            {FINDER}(?:분|님)*의?\s*(?:집|주택|댁)|자택|민가|농가주택
-            |(?:단독|전원|다세대|다가구|연립)\s*주택
-            |(?<![가-힣])댁|[가-힣]씨\s?댁
-            """
-        ),
-        catches=("신고자 주택 주변", "자택 인근", "민가 앞", "단독주택 테라스"),
-        ignores=("주택가를 배회", "예시댁내장수술"),
-    ),
-    Rule(
-        "home",
-        verbose(
-            r"""
-            주택\s*(?:마당|안|내|앞|옆|뒤|테라스|현관|대문|담)|대문\s*(?:앞|안)
+            주택\s*(?:{LOCATION}|{INSIDE_HOME})|(?<![동서남북])대문\s*(?:앞|안)
             |마당(?!개|견|재|쇠|극|발)
             """
         ),
-        catches=("주택 현관", "대문 앞", "마당에 나타남"),
-        ignores=("마당개",),
+        catches=("주택 현관", "주택 인근", "대문 앞", "대문 안", "마당에 나타남"),
+        ignores=("마당개", "동대문 앞"),
     ),
 )
+# 발견 장소에서 개인 집으로 보는 말. '집'만으로는 상호와 구별되지 않아 위치가 이어진
+# 것만 본다.
 HOME_PLACE_RULES = (
+    PRIVATE_HOUSE_RULE,
     Rule(
-        "home",
-        verbose(
-            r"""
-            가정집|자택|민가|빈집|(?<![가-힣])댁|(?:단독|전원|다세대|다가구)\s*주택
-            |(?<![가-힣])(?:집|주택)
-             (?=\s*(?:앞|옆|뒤|안|마당|인근|부근|근처|주변|$))
-            """
+        HOME,
+        verbose(rf"(?<![가-힣])(?:집|주택)(?=\s*(?:{LOCATION}|{INSIDE_HOME}|$))"),
+        catches=(
+            *("예시동 865-3 집 앞", "예시길 52 주택 인근", "예시길 52주택 앞"),
+            *("예시길 52 집", "예시길 52 주택 현관"),
         ),
-        catches=("예시길 12 가정집", "예시동 865-3 집 앞", "예시길 52 주택 인근"),
         ignores=("견본맛집 앞", "견본주택 근처", "예시길 1 주택가"),
     ),
 )
-KEPT_BY_FINDER = verbose(
-    rf"{FINDER}(?:분|님)?(?:이|가|께서|의)?\s*(?:임시\s*)?(?:보호|임보)"
+# 특이사항에서 발견자가 자기 집에서 돌보고 있다고 보는 말
+KEPT_RULES = (
+    Rule(
+        HOME,
+        verbose(KEPT_BY_KEEPER),
+        catches=("신고자가 보호중", "주민이 임시보호중", "캣맘이 임보중"),
+        ignores=("신고자가 구조", "주민센터에서 보호", "주민이 보호소에 연락"),
+    ),
 )
 
 # 발견한 위치가 아니라 동물을 맡긴 기관이 적힌 장소
@@ -121,8 +157,16 @@ HANDOVER_RULES = (
             |지구대|지역대|치안센터|소방서|소방대|안전센[터타]|구조대|구조단|포획단
             """
         ),
-        catches=("예시119안전센터", "예시파출소에서 인수", "예시경찰서", "당직실"),
-        ignores=("인수동 12", "인계동 3", "예시경찰수련원"),
+        catches=(
+            *("예시역에서 인수", "예시역에서 인계", "당직실", "예시경찰서"),
+            *("예시파출소", "예시지구대", "예시지역대", "예시치안센터"),
+            *("예시소방서", "예시소방대", "예시119안전센터", "예시안전센타"),
+            *("예시구조대", "예시구조단", "예시포획단"),
+        ),
+        ignores=(
+            *("인수동 12", "인계동 3", "인수로 12", "인수봉", "인계사거리"),
+            *("예시경찰수련원", "예시경찰병원"),
+        ),
     ),
     Rule(
         "place",
@@ -133,8 +177,16 @@ HANDOVER_RULES = (
             |[시군구도]청(?!로|길|역|사거리|삼거리|광장|공원)
             """
         ),
-        catches=("보호소 내 출산", "예시동물병원", "예시군임시보호센터", "예시시청"),
-        ignores=("주간보호센터", "물환경센터", "예시시청로 12", "예시시청역"),
+        catches=(
+            *("예시동물보호센터", "예시유기견보호소", "예시유기묘보호소"),
+            *("예시군임시보호센터", "예시동물보호협회", "보호소 내 출산"),
+            *("예시환경센터", "예시동물병원"),
+            *("예시시청", "예시군청", "예시구청", "예시도청"),
+        ),
+        ignores=(
+            *("주간보호센터", "물환경센터", "예시시청로 12", "예시시청길 1"),
+            *("예시시청역", "예시시청광장", "예시구청공원"),
+        ),
     ),
     # '중앙로 119'는 건물번호지만 '일로 119'는 일로읍의 소방서다.
     Rule(
@@ -149,30 +201,28 @@ HANDOVER_RULES = (
         ignores=("예시중앙로 119", "견본길119", "견본동 119-31", "예시로119번길"),
     ),
 )
-NEARBY = verbose(
-    r"""
-    부근|근처|인근|주변|앞|옆|뒤|건너|맞은편|골목|주차장|정류장
-    |[사삼오네]거리|교차로
-    """
-)
+NEARBY = verbose(rf"{LOCATION}|건너|맞은편|골목|주차장|정류장|[사삼오네]거리|교차로")
 
 
-def find_handover_reasons(place: str) -> list[str]:
+def find_handover(place: str) -> list[Match]:
     """'소방서 앞'처럼 기관 근처에서 발견한 장소는 인계 장소가 아니다."""
-    return [] if NEARBY.search(place) else find_reasons(HANDOVER_RULES, place)
+    return [] if NEARBY.search(place) else find_matches(HANDOVER_RULES, place)
 
 
-def is_private_home(remark: str, place: str) -> bool:
-    """신고자의 집처럼 개인이 사는 곳에서 발견했는지 문구로 판단한다."""
-    is_kept_there = KEPT_BY_FINDER.search(remark) and not NEARBY.search(place)
-    return bool(is_kept_there or find_reasons(HOME_RULES, remark))
+def find_private_home(remark: str, place: str) -> list[Match]:
+    """신고자의 집처럼 개인이 사는 곳에서 발견했다는 근거."""
+    # 사람의 이름이 적힌 장소는 그 사람의 집으로 본다.
+    in_place = find_matches((*HOME_PLACE_RULES, NAME_RULE, TITLE_RULE), place)
+    in_remark = find_matches(HOME_RULES, remark)
+    kept = [] if NEARBY.search(place) else find_matches(KEPT_RULES, remark)
+    return [Match(HOME, match.words) for match in (*in_place, *in_remark, *kept)]
 
 
-def remove_units(text: str) -> str:
-    """동·호수와 층을 지운다. 지울 것이 없으면 받은 문구를 그대로 돌려준다."""
-    return UNIT.sub(" ", text)
-
-
-def remove_house_numbers(text: str) -> str:
+def remove_house_numbers(place: str) -> str:
     """건물번호와 번지를 지우고 길이나 마을 이름만 남긴다."""
-    return tidy(LONE_NUMBER.sub("", STREET_NUMBER.sub(r"\g<street>", text)))
+    return LONE_NUMBER.sub("", remove_street_numbers(place))
+
+
+def remove_street_numbers(text: str) -> str:
+    """길·리 이름 바로 뒤의 번호만 지운다. 날짜나 나이처럼 다른 숫자는 남긴다."""
+    return STREET_NUMBER.sub(r"\g<street>", text)

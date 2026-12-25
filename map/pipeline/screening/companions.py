@@ -10,17 +10,27 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Self
 
-from .matching import verbose
+from ..api_rows import NoticeRow
+from .matching import Rule, verbose
 from .text import join_fields
 
 MAX_DAYS_APART = 3
 MAX_NOTICES_APART = 15
 
-ARRIVED_TOGETHER = verbose(
-    r"""
-    (?:함께|같이|동시|동반)\s*(?:입소|구조|포획|발견|들어|유기|인계|보호)
-    |(?:의|번)\s*(?:자견|자묘|새끼)|(?:어미|엄마|모견|모묘)(?:와|랑|하고)
-    """
+TOGETHER_RULE = Rule(
+    "litter",
+    verbose(
+        r"""
+        (?:함께|같이|동시|동반)\s*(?:입소|구조|포획|발견|들어|유기|인계|보호)
+        |(?:의|번)\s*(?:자견|자묘|새끼)|(?:어미|엄마|모견|모묘)(?:와|랑|하고)
+        """
+    ),
+    catches=(
+        *("어미와 같이 입소", "함께 구조", "같이 포획", "함께 발견", "같이 들어옴"),
+        *("동반 유기", "동시 인계", "함께 보호중", "100번 새끼", "100번의 자견"),
+        *("100번 자묘", "어미와 옴", "엄마랑 옴", "모견하고 옴", "모묘와 옴"),
+    ),
+    ignores=("새끼 2마리", "어미 추정"),
 )
 
 
@@ -35,7 +45,7 @@ class Arrival:
     mentions_companions: bool
 
     @classmethod
-    def from_row(cls, row: dict) -> Self:
+    def from_row(cls, row: NoticeRow) -> Self:
         """공고번호의 마지막 숫자를 입소 순서로 본다."""
         numbers = re.findall(r"\d+", row.get("noticeNo") or "")
         return cls(
@@ -43,7 +53,7 @@ class Arrival:
             place=re.sub(r"\s", "", row.get("happenPlace") or ""),
             day=_day_number(row.get("happenDt")),
             sequence=int(numbers[-1]) if numbers else 0,
-            mentions_companions=bool(ARRIVED_TOGETHER.search(join_fields(row))),
+            mentions_companions=TOGETHER_RULE.matches(join_fields(row)),
         )
 
     def came_with(self, surrendered: Self) -> bool:
@@ -65,8 +75,8 @@ class Arrival:
 
 
 def find_companions(
-    rows: Iterable[dict], surrendered_rows: Iterable[dict]
-) -> Iterator[dict]:
+    rows: Iterable[NoticeRow], surrendered_rows: Iterable[NoticeRow]
+) -> Iterator[NoticeRow]:
     """rows 중에서 소유자가 인계한 동물과 함께 입소한 공고."""
     surrendered_by_shelter = defaultdict(list)
     for arrival in map(Arrival.from_row, surrendered_rows):

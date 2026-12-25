@@ -2,6 +2,8 @@
 
 import re
 
+from ..api_rows import NoticeRow
+
 # 판정에 쓰는 칸. healthChk 는 검사 항목일 뿐 양성 여부가 아니어서 뺀다.
 JUDGED_FIELDS = ("specialMark", "etcBigo", "sfeSoci", "sfeHealth")
 
@@ -12,7 +14,7 @@ ORPHAN_SPACE = re.compile(r"\s+(?=[,./)]|에서?(?:\s|$))")
 EDGE_MARKS = re.compile(r"^[\s,./;:·-]+|[\s,/;:·-]+$")
 
 
-def join_fields(row: dict) -> str:
+def join_fields(row: NoticeRow) -> str:
     """판정에 쓰는 칸을 한 문구로 잇는다."""
     texts = (one_line(row.get(field)) for field in JUDGED_FIELDS)
     return " / ".join(text for text in texts if has_content(text))

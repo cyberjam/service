@@ -1,6 +1,27 @@
 """공고 하나의 검수 결과."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import NamedTuple
+
+
+class Judgement(StrEnum):
+    """검수가 공고에 내리는 판정."""
+
+    EXCLUSION = "제외"
+    GRAPHIC_PHOTO = "사진 가림"
+    ADOPTION = "입양 예정"
+    HANDOVER = "인계 장소"
+    PLACE = "발견 장소에서 지움"
+    REMARK = "특이사항에서 지움"
+
+
+class Evidence(NamedTuple):
+    """판정의 근거. 규칙의 이유와, 공고 문구에서 규칙에 맞은 부분."""
+
+    judgement: Judgement
+    reason: str
+    words: str
 
 
 @dataclass(frozen=True)
@@ -16,5 +37,5 @@ class Screening:
     is_handed_over: bool = False
     found_place: str = ""
     remark: str = ""
-    # 근거가 된 규칙. '판정:규칙 이름'
-    reasons: tuple[str, ...] = ()
+    # 지우기 전의 문구가 들어 있어 실행 로그에 나오지 않게 한다
+    evidence: tuple[Evidence, ...] = field(default=(), repr=False)
