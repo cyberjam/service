@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, mock, test } from 'node:test';
 
+import { NO_APPEARANCE } from '../../site/static/js/domain/appearance.js';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
 import { VERDICT } from '../../site/static/js/domain/verdict.js';
 import {
@@ -72,36 +73,35 @@ test('같은 위치를 다시 지정하거나 링크로 열어도 신규 표시�
   assert.deepEqual(newIdsAfter(open({ place: NEXT_TOWN })), []);
 });
 
-test('위치가 같은 링크는 담긴 조건만 바꾸고, 위치가 다르면 모두 바꾼다', () => {
-  const saved = createState({
-    place: YEONNAM,
-    species: 'dog',
-    lostDay: '20261224',
-    appearance: { color: 'white', size: 'small' },
-  });
-  const open = (link) => {
-    const changes = applySharedSearch(
-      createCatalog([]),
-      saved,
-      reopenLink(link),
-    );
-    const { species, lostDay, appearance } = { ...saved, ...changes };
-    return [species, lostDay, appearance.color, appearance.size];
-  };
+/** 실종 조건을 저장해 둔 기기에서 링크를 열면 남는 조건 */
+const openLinkOn = (saved, link) => {
+  const changes = applySharedSearch(createCatalog([]), saved, reopenLink(link));
+  const { species, lostDay, appearance } = { ...saved, ...changes };
+  return { species, lostDay, ...appearance };
+};
 
-  assert.deepEqual(open({ place: YEONNAM }), [
-    'dog',
-    '20261224',
-    'white',
-    'small',
-  ]);
-  assert.deepEqual(open({ place: YEONNAM, species: 'cat' }), [
-    'cat',
-    '20261224',
-    'white',
-    '',
-  ]);
-  assert.deepEqual(open({ place: NEXT_TOWN }), [null, '', '', '']);
+test('위치가 같은 링크는 담긴 조건만 바꾸고, 위치가 다르면 모두 바꾼다', () => {
+  const kept = { species: 'dog', lostDay: '20261224' };
+  const appearance = { color: 'white', size: 'small', age: '', sex: '' };
+  const poodle = { ...appearance, breed: '푸들' };
+  const saved = createState({ place: YEONNAM, ...kept, appearance: poodle });
+
+  assert.deepEqual(openLinkOn(saved, { place: YEONNAM }), {
+    ...kept,
+    ...poodle,
+  });
+  assert.deepEqual(openLinkOn(saved, { place: YEONNAM, species: 'cat' }), {
+    ...kept,
+    ...poodle,
+    species: 'cat',
+    size: '',
+    breed: '',
+  });
+  assert.deepEqual(openLinkOn(saved, { place: NEXT_TOWN }), {
+    species: null,
+    lostDay: '',
+    ...NO_APPEARANCE,
+  });
 });
 
 test('목록에서 사라진 공고는 기억에서 지운다', () => {

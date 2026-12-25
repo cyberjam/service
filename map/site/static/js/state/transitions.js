@@ -15,6 +15,12 @@ const withRadius = (catalog, state, changes) => ({
   ...chooseRadius(catalog, { ...state, ...changes }),
 });
 
+/** 종류를 바꾸면 외형 조건은 새 종류에도 의미가 있는 것만 남긴다 */
+const appearanceFor = (state, species) =>
+  species === state.species
+    ? state.appearance
+    : keepForSpecies(state.appearance, species);
+
 const isSamePosition = (place, other) =>
   place?.lng === other.lng && place.lat === other.lat;
 
@@ -44,7 +50,7 @@ export const applySharedSearch = (catalog, state, shared) => {
     ...shared,
     species,
     lostDay: shared.lostDay || kept.lostDay,
-    appearance: keepForSpecies(kept.appearance, species),
+    appearance: appearanceFor(kept, species),
     knownNoticeIds: knownIdsAt(catalog, state, shared.place),
   });
 };
@@ -55,11 +61,10 @@ export const resumeVisit = (catalog, state) =>
     knownNoticeIds: pruneKnownIds(catalog, state.knownNoticeIds),
   });
 
-/** 외형 조건은 바꾼 종류에도 의미가 있는 것만 남긴다 */
 export const selectSpecies = (catalog, state, species) =>
   withRadius(catalog, state, {
     species,
-    appearance: keepForSpecies(state.appearance, species),
+    appearance: appearanceFor(state, species),
   });
 
 /** 동물 종류와 외형 조건을 모두 해제한다 */

@@ -41,12 +41,11 @@ map/
 
 ## 최초 설정
 
-1. Actions 탭에서 워크플로 사용을 켭니다. 포크한 저장소는 GitHub 가 기본으로 꺼 둡니다.
-2. Settings > General > Features 에서 Issues 를 켭니다. 지도의 문의와 삭제 요청 링크가 이 페이지로 연결됩니다. Issues 는 GitHub 계정이 있어야 쓸 수 있으므로, 계정 없이 쓸 수 있는 설문 폼을 만들어 아래의 `CONTACT_URL` 로 등록하는 편이 좋습니다.
-3. 공공데이터포털에서 [구조동물 조회 서비스](https://www.data.go.kr/data/15098931/openapi.do)와 [동물보호센터 정보 조회서비스](https://www.data.go.kr/data/15098915/openapi.do)를 활용신청하고, 받은 인증키를 저장소 Settings > Secrets and variables > Actions > Secrets 에 `DATA_GO_KR_KEY` 로 등록합니다. Encoding 키와 Decoding 키 모두 사용할 수 있습니다.
-4. Settings > Pages > Build and deployment > Source 를 GitHub Actions 로 바꿉니다.
-5. Actions 탭 > map 에서 Enable workflow 버튼이 보이면 누릅니다. 포크에서는 예약 실행도 기본으로 꺼져 있습니다.
-6. 같은 화면에서 Run workflow 로 수동 실행합니다. 이후에는 자동으로 갱신됩니다.
+1. Settings > General > Features 에서 Issues 를 켭니다. 지도의 문의와 삭제 요청 링크가 이 페이지로 연결됩니다. Issues 는 GitHub 계정이 있어야 쓸 수 있으므로, 계정 없이 쓸 수 있는 설문 폼을 만들어 아래의 `CONTACT_URL` 로 등록하는 편이 좋습니다.
+2. 공공데이터포털에서 [구조동물 조회 서비스](https://www.data.go.kr/data/15098931/openapi.do)와 [동물보호센터 정보 조회서비스](https://www.data.go.kr/data/15098915/openapi.do)를 활용신청하고, 받은 인증키를 저장소 Settings > Secrets and variables > Actions > Secrets 에 `DATA_GO_KR_KEY` 로 등록합니다. Encoding 키와 Decoding 키 모두 사용할 수 있습니다.
+3. Settings > Pages > Build and deployment > Source 를 GitHub Actions 로 바꿉니다.
+4. Actions 탭 > map 에서 Enable workflow 버튼이 보이면 누릅니다. 포크한 저장소는 예약 실행이 기본으로 꺼져 있습니다.
+5. 같은 화면에서 Run workflow 로 수동 실행합니다. 이후에는 자동으로 갱신됩니다.
 
 인증키를 등록하기 전에는 실행이 실패하지 않고 배포만 건너뜁니다. 첫 실행에서 시간 한도(25분) 안에 받지 못한 사진은 다음 실행에서 이어 받습니다.
 
