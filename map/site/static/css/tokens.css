@@ -1,0 +1,160 @@
+/*
+ * 색, 글자 크기, 모서리, 배치 치수, 겹침 순서. 나머지 CSS 는 여기의 변수를 쓴다.
+ *
+ * 화면 구분은 미디어 쿼리에 변수를 쓸 수 없어 각 파일에 값으로 적는다.
+ * - 넓은 화면: (min-width: 820px) and (min-height: 521px)
+ *   현황판은 왼쪽, 공고 상세는 오른쪽에 함께 둔다.
+ * - 낮은 세로 화면: (max-width: 819px) and (max-height: 700px)
+ *   사진을 줄여 특징과 버튼이 한 화면에 들어오게 한다.
+ * - 가로로 든 휴대폰: (min-width: 560px) and (max-height: 520px)
+ *   공고 상세를 오른쪽에 붙인다.
+ * - 좁은 화면: (max-width: 379px)
+ */
+
+:root {
+  --font-family:
+    -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic',
+    sans-serif;
+
+  /* 주요 버튼, 선택한 항목, 보통 핀 */
+  --color-accent: #ffa000;
+  --color-accent-text: #a65800;
+  --color-accent-wash: #fff3d9;
+  --color-on-accent: #2b1900;
+
+  /* 공고 종료 임박, 입양 예정 */
+  --color-urgent: #d3261f;
+  --color-urgent-wash: #ffe9e6;
+
+  /* 사용자가 지정하거나 보고 있는 것: 실종 위치, 선택한 핀, 보류 표시, 키보드 초점 */
+  --color-focus: #1b6fb8;
+
+  --color-text: #221c14;
+  --color-text-soft: #574d40;
+  --color-text-faint: #75695a;
+  --color-surface: #ffffff;
+  --color-surface-soft: #f6f1e7;
+  --color-border: #e4dccd;
+  --color-shadow: rgba(34, 28, 20, 0.16);
+
+  /* 사진 확대 화면. 밝기 설정과 무관하게 어둡다 */
+  --color-photo-backdrop: #000000;
+  --color-photo-control: rgba(0, 0, 0, 0.62);
+  --color-on-photo: #ffffff;
+  --color-dialog-backdrop: rgba(0, 0, 0, 0.42);
+
+  /* 바탕 지도. 캔버스에 그리는 코드가 읽는다(static/js/map) */
+  --map-sea: #bfe4ea;
+  --map-land: #fffcf4;
+  --map-wood: #e7f2da;
+  --map-road: #ffffff;
+  --map-road-edge: #d9ccb4;
+  --map-highway: #ffd272;
+  --map-highway-edge: #d99a2b;
+  --map-boundary: #b3a48c;
+  --map-rail: #a89f92;
+  --map-label: #4c4335;
+  --map-label-halo: rgba(255, 252, 244, 0.92);
+
+  /* 글자 크기 */
+  --text-badge: 12px;
+  --text-caption: 13px;
+  --text-note: 13.5px;
+  --text-label: 14px;
+  --text-action: 14.5px;
+  --text-body: 15px;
+  --text-heading: 16px;
+  --text-strong: 18px;
+  --text-title: 21px;
+  /* iOS 는 16px 보다 작은 입력창에 초점이 가면 화면을 확대한다 */
+  --text-input: 16px;
+
+  /* 모서리 */
+  --radius-control: 12px;
+  --radius-button: 13px;
+  --radius-box: 14px;
+  --radius-block: 16px;
+  --radius-panel: 18px;
+  --radius-pill: 20px;
+  --radius-sheet: 22px;
+
+  /* 손가락으로 누르는 버튼의 최소 크기 */
+  --touch-target: 44px;
+
+  /* 배치 */
+  --edge: 12px;
+  --edge-top: max(var(--edge), env(safe-area-inset-top));
+  --edge-right: max(var(--edge), env(safe-area-inset-right));
+  --edge-bottom: max(var(--edge), env(safe-area-inset-bottom));
+  --edge-left: max(var(--edge), env(safe-area-inset-left));
+
+  --search-height: 52px;
+
+  /* 현황판을 화면 왼쪽에 띄울 때의 폭 */
+  --panel-width: 380px;
+
+  /* 공고 상세를 화면 오른쪽에 띄울 때의 폭, 여백, 차지하는 전체 폭 */
+  --sheet-width: 390px;
+  --sheet-edge: var(--edge);
+  --sheet-space: calc(
+    max(var(--sheet-edge), env(safe-area-inset-right)) + var(--sheet-width) +
+      var(--sheet-edge)
+  );
+
+  /* 겹침 순서. 지도 안에서 Leaflet 이 200~800 을 쓴다 */
+  --layer-credit: 998;
+  --layer-zoom: 999;
+  --layer-panel: 1000;
+  --layer-search: 1001;
+  --layer-sheet: 1100;
+  --layer-toast: 1200;
+  --layer-cover: 1300;
+}
+
+@media (min-width: 820px) and (min-height: 521px) {
+  :root {
+    --edge: 16px;
+  }
+}
+
+@media (min-width: 560px) and (max-height: 520px) {
+  :root {
+    --panel-width: 352px;
+    --sheet-width: 350px;
+    --sheet-edge: 8px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-accent: #ffab1f;
+    --color-accent-text: #ffc05a;
+    --color-accent-wash: #3a2a0d;
+    --color-on-accent: #241500;
+
+    --color-urgent: #ff7b70;
+    --color-urgent-wash: #421a17;
+
+    --color-focus: #7cbcf5;
+
+    --color-text: #f6efe2;
+    --color-text-soft: #cfc4b2;
+    --color-text-faint: #a99d8a;
+    --color-surface: #221f1a;
+    --color-surface-soft: #2d2922;
+    --color-border: #423c32;
+    --color-shadow: rgba(0, 0, 0, 0.5);
+
+    --map-sea: #12303a;
+    --map-land: #25231f;
+    --map-wood: #272d21;
+    --map-road: #47423a;
+    --map-road-edge: #1b1916;
+    --map-highway: #7d5c1f;
+    --map-highway-edge: #1b1916;
+    --map-boundary: #6a6152;
+    --map-rail: #57514a;
+    --map-label: #d9cfbf;
+    --map-label-halo: rgba(29, 27, 23, 0.9);
+  }
+}

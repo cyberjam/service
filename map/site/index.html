@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <!-- 이 사이트의 파일과 방문 집계(GoatCounter) 외에는 아무것도 불러오거나 실행하지 않는다 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'self';
+        img-src 'self' data: https://*.goatcounter.com;
+        style-src 'self';
+        script-src 'self';
+        connect-src 'self';
+        base-uri 'none';
+        form-action 'none';
+        object-src 'none';
+      "
+    />
+
+    <title>구해줘 댕냥쓰 | 실종 반려동물 보호소 공고 지도</title>
+    <meta
+      name="description"
+      content="전국 보호소의 유기동물 공고를 발견 위치에 표시하는 무료 지도예요. 실종 위치와 실종일을 입력하면 인근에서 발견된 강아지·고양이를 사진으로 확인하고, 관할 보호소 연락처와 대응 방법을 볼 수 있어요."
+    />
+    <link rel="canonical" href="https://cyberjam.github.io/service/" />
+
+    <!-- 카카오톡, 문자, SNS 에 링크를 보냈을 때의 미리보기 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:site_name" content="구해줘 댕냥쓰" />
+    <meta property="og:url" content="https://cyberjam.github.io/service/" />
+    <meta
+      property="og:title"
+      content="구해줘 댕냥쓰 | 실종 반려동물 보호소 공고 지도"
+    />
+    <meta
+      property="og:description"
+      content="실종 위치 인근에서 발견된 강아지·고양이의 보호소 공고를 지도에서 확인하세요."
+    />
+    <meta
+      property="og:image"
+      content="https://cyberjam.github.io/service/og.png"
+    />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="지도 위 발바닥 핀과 서비스 이름 구해줘 댕냥쓰"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="구해줘 댕냥쓰" />
+
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#bfe4ea"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#12303a"
+      media="(prefers-color-scheme: dark)"
+    />
+    <!-- 전화번호와 날짜를 iOS 가 임의로 링크로 바꾸지 않게 한다. 전화 버튼은 따로 있다 -->
+    <meta name="format-detection" content="telephone=no, date=no, address=no" />
+
+    <link rel="stylesheet" href="static/css/tokens.css" />
+    <link rel="stylesheet" href="static/css/base.css" />
+    <link rel="stylesheet" href="static/css/map.css" />
+    <link rel="stylesheet" href="static/css/search.css" />
+    <link rel="stylesheet" href="static/css/panel.css" />
+    <link rel="stylesheet" href="static/css/sheet.css" />
+    <link rel="stylesheet" href="static/css/guide.css" />
+    <link rel="stylesheet" href="static/css/dialog.css" />
+
+    <!-- 화면 코드 미리 받기 목록: 빌드할 때 채운다(pipeline/site_builder.py) -->
+
+    <script src="static/vendor/leaflet.js" defer></script>
+    <script type="module" src="static/js/main.js"></script>
+  </head>
+
+  <body>
+    <div id="app">
+      <div id="top-bar">
+        <form id="search-form" role="search">
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="10.5" cy="10.5" r="6.5" />
+            <path d="m15.5 15.5 5 5" />
+          </svg>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="실종 위치 검색 (동·역 이름)"
+            aria-label="실종 위치 검색"
+            autocomplete="off"
+            enterkeyhint="search"
+            role="combobox"
+            aria-expanded="false"
+            aria-controls="search-results"
+            aria-autocomplete="list"
+          />
+          <button
+            type="button"
+            class="icon-button"
+            id="clear-place"
+            aria-label="실종 위치 초기화"
+            hidden
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          <button type="button" class="icon-button" id="share-button" aria-label="지도 공유">
+            <svg
+              width="21"
+              height="21"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 15V4M8 7.5 12 3.5l4 4M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"
+              />
+            </svg>
+          </button>
+          <button type="button" class="icon-button" id="about-button" aria-label="지도 정보">
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5.2M12 7.6v.1" />
+            </svg>
+          </button>
+        </form>
+        <ul id="search-results" role="listbox" aria-label="검색 결과" hidden></ul>
+        <div id="filter-chips"></div>
+      </div>
+
+      <div id="zoom-controls">
+        <button type="button" id="zoom-in" aria-label="지도 확대">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <button type="button" id="zoom-out" aria-label="지도 축소">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="map-credit">
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          >© OpenStreetMap contributors</a
+        >
+        ·
+        <a
+          href="https://openmaptiles.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >OpenMapTiles</a
+        >
+      </div>
+
+      <section id="status-panel" aria-label="공고 현황">
+        <button type="button" id="update-button" hidden>
+          새 공고가 반영됐어요 · 새로고침
+        </button>
+        <p id="panel-lead">
+          실종 위치를 지정하면 인근 공고와 관할 보호소 연락처를 볼 수 있어요
+        </p>
+        <button type="button" id="candidates-button" hidden></button>
+        <div class="panel-summary" id="panel-summary" aria-atomic="true">
+          <button type="button" id="replay-button"></button>
+          <div class="panel-text">
+            <h1 id="panel-title"></h1>
+            <p id="panel-status"></p>
+          </div>
+          <div id="panel-count"></div>
+        </div>
+        <input
+          id="replay-slider"
+          type="range"
+          min="0"
+          value="0"
+          step="1"
+          aria-label="날짜 선택"
+          hidden
+        />
+        <button type="button" class="primary-button" id="start-search">실종 반려동물 찾기</button>
+        <div id="nearby-controls" hidden>
+          <p id="condition-question"></p>
+          <button type="button" id="guide-button" hidden>
+            관할 보호소 연락처·대응 방법
+          </button>
+          <div class="control-row">
+            <div class="choice-group" id="species-choices" role="group" aria-label="동물 종류"></div>
+            <label class="lost-day" id="lost-day">
+              <span id="lost-day-label"></span>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m7 10 5 5 5-5" />
+              </svg>
+              <select id="lost-day-select" aria-label="실종일"></select>
+            </label>
+          </div>
+          <div class="control-row">
+            <div class="choice-group" id="radius-choices" role="group" aria-label="검색 반경"></div>
+            <button type="button" class="primary-button" id="review-button"></button>
+          </div>
+        </div>
+      </section>
+
+      <div id="map" aria-label="유기동물 공고 지도"></div>
+      <section id="sheet" aria-label="공고 상세" hidden></section>
+      <div id="toast" role="status" hidden></div>
+      <div id="loading">
+        <p>지도 로딩 중</p>
+        <progress value="0" aria-label="지도 로딩 진행률"></progress>
+      </div>
+      <noscript>
+        <div class="noscript">
+          <p>자바스크립트를 켜야 지도를 볼 수 있어요.</p>
+          <p>
+            보호소 공고는
+            <a href="https://www.animal.go.kr/front/index.do"
+              >국가동물보호정보시스템</a
+            >에서도 조회할 수 있어요.
+          </p>
+        </div>
+      </noscript>
+    </div>
+
+    <dialog id="about-dialog" aria-label="지도 정보"></dialog>
+  </body>
+</html>

@@ -1,0 +1,343 @@
+/* 현황판: 공고 현황, 최근 2주 재생, 실종 조건 입력 */
+
+#status-panel {
+  position: absolute;
+  z-index: var(--layer-panel);
+  right: var(--edge-right);
+  bottom: var(--edge-bottom);
+  left: var(--edge-left);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px var(--color-shadow);
+}
+
+/* 화면 상태를 알리는 버튼이라 알림(#toast)과 같은 색을 쓴다 */
+#update-button {
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+#panel-lead {
+  color: var(--color-text-soft);
+  font-size: var(--text-note);
+  line-height: 1.35;
+}
+
+/* ── 문의 후보 바로 가기 ── */
+
+#candidates-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 4px 10px;
+  border-radius: var(--radius-box);
+  background: var(--color-accent-wash);
+  text-align: left;
+}
+
+#candidates-button b {
+  flex: 1;
+  font-weight: 700;
+}
+
+.face-stack {
+  display: flex;
+}
+
+.face-stack span {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-surface);
+}
+
+.face-stack span + span {
+  margin-left: -12px;
+}
+
+/* ── 현황: 재생 버튼, 제목과 설명, 마리 수 ── */
+
+.panel-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#replay-button {
+  display: grid;
+  flex: none;
+  place-content: center;
+  justify-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  line-height: 1.1;
+}
+
+#replay-button small {
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.panel-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-text h1 {
+  font-size: var(--text-heading);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.panel-text p {
+  overflow: hidden;
+  color: var(--color-text-soft);
+  font-size: var(--text-note);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 실종 위치를 지정하면 데이터 기준과 누락 안내가 이어지므로 줄이지 않고 모두 보여 준다 */
+#status-panel:has(#nearby-controls:not([hidden])) .panel-text p {
+  white-space: normal;
+}
+
+#panel-count {
+  flex: none;
+  font-size: 32px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+#panel-count small {
+  margin-left: 2px;
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* ── 재생 날짜 막대 ── 지난 구간(--replay-progress)까지 색을 채운다 */
+
+#replay-slider {
+  --track: linear-gradient(
+    to right,
+    var(--color-accent) var(--replay-progress, 0%),
+    var(--color-border) var(--replay-progress, 0%)
+  );
+
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+#replay-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+#replay-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+
+#replay-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border: 3px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 1px 5px var(--color-shadow);
+  -webkit-appearance: none;
+}
+
+#replay-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--color-surface);
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+/* ── 실종 조건 입력 ── */
+
+#nearby-controls {
+  display: grid;
+  gap: 8px;
+}
+
+#condition-question {
+  color: var(--color-accent-text);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+#guide-button {
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-accent-wash);
+  color: var(--color-accent-text);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 선택지가 늘어 자리가 모자라면 글자를 세로로 쪼개는 대신 다음 줄로 내린다 */
+.control-row .primary-button {
+  flex: 1 0 80px;
+}
+
+.choice-group {
+  display: flex;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-soft);
+}
+
+.choice-group button {
+  min-width: 40px;
+  min-height: var(--touch-target);
+  padding: 0 9px;
+  border-radius: 10px;
+  color: var(--color-text-soft);
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.choice-group button[aria-pressed='true'] {
+  background: var(--color-accent-wash);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+  color: var(--color-text);
+}
+
+.lost-day {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 46px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1.5px var(--color-border);
+  font-size: var(--text-label);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lost-day.selected {
+  background: var(--color-accent-wash);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.sheet-open #status-panel {
+  display: none;
+}
+
+/* 검색 결과 목록이 현황판까지 내려오는 화면에서는 현황판을 가린다 */
+@media (max-width: 819px) {
+  .searching #status-panel {
+    visibility: hidden;
+  }
+}
+
+/* 넓은 화면과 가로로 든 휴대폰: 화면 왼쪽에 띄운다 */
+@media (min-width: 820px) and (min-height: 521px),
+  (min-width: 560px) and (max-height: 520px) {
+  #status-panel {
+    right: auto;
+    width: var(--panel-width);
+  }
+}
+
+@media (min-width: 820px) and (min-height: 521px) {
+  #status-panel {
+    padding: 14px 16px;
+  }
+
+  .sheet-open #status-panel {
+    display: grid;
+  }
+}
+
+/* 검색창을 침범하지 않는 높이까지만 쓰고, 넘치는 내용은 현황판 안에서 스크롤한다 */
+@media (min-width: 560px) and (max-height: 520px) {
+  #status-panel {
+    max-height: calc(
+      100% - var(--edge-top) - var(--search-height) - 8px - var(--edge-bottom)
+    );
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 379px) {
+  .panel-summary {
+    gap: 8px;
+  }
+
+  /* 재생 중에는 제목이 한 줄과 두 줄을 오간다. 그때마다 현황판이 움직이지 않게 한다 */
+  #status-panel:has(#replay-slider:not([hidden])) .panel-summary {
+    min-height: 65px;
+  }
+
+  #panel-count {
+    font-size: 28px;
+  }
+}
+
+/* 현황판이 좁은 화면 */
+@media (max-width: 379px), (min-width: 560px) and (max-height: 520px) {
+  .panel-text p {
+    font-size: 13px;
+    letter-spacing: -0.03em;
+  }
+
+  .choice-group button {
+    padding: 0 8px;
+  }
+}
+
+/* 화면 확대를 켠 휴대폰(320px). 기준 시각이 잘리지 않게 두 줄까지 쓴다 */
+@media (max-width: 339px) {
+  .panel-summary {
+    min-height: 62px;
+  }
+
+  .panel-text p {
+    white-space: normal;
+  }
+}

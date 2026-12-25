@@ -3,6 +3,8 @@ name: service CI
 on:
   push:
     branches: [dev]
+    # 지도는 map 워크플로가 따로 배포한다
+    paths-ignore: ['map/**', '.github/workflows/**']
 
 jobs:
   build:

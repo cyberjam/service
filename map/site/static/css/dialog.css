@@ -1,0 +1,129 @@
+/* 지도 위를 덮는 것: 알림, 로딩 화면, 지도 정보 대화 상자 */
+
+/* ── 알림 ── */
+
+#toast {
+  position: absolute;
+  z-index: var(--layer-toast);
+  bottom: 120px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 6px 6px 6px 18px;
+  border-radius: 26px;
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-action);
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+#toast p {
+  padding-right: 12px;
+}
+
+#toast button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+}
+
+/* 휴대폰에서는 현황판(--panel-height 는 현황판 높이)을 가리지 않게 그 위에 띄운다 */
+@media (max-width: 819px) and (min-height: 521px) {
+  #app:not(.sheet-open) #toast {
+    bottom: calc(var(--panel-height, 74px) + var(--edge-bottom) + 12px);
+  }
+}
+
+@media (min-width: 820px) and (min-height: 521px) {
+  #toast {
+    bottom: 28px;
+  }
+}
+
+/* ── 로딩 화면과 자바스크립트 안내 ── */
+
+#loading,
+.noscript {
+  position: absolute;
+  z-index: var(--layer-cover);
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--map-sea);
+  font-weight: 600;
+  text-align: center;
+}
+
+#loading progress {
+  width: 210px;
+  accent-color: var(--color-accent);
+}
+
+#loading .primary-button {
+  padding: 0 22px;
+}
+
+/* ── 지도 정보 ── */
+
+dialog {
+  width: min(480px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sheet);
+  background: var(--color-surface);
+  box-shadow: 0 10px 40px var(--color-shadow);
+  color: var(--color-text);
+}
+
+dialog::backdrop {
+  background: var(--color-dialog-backdrop);
+}
+
+.about {
+  display: grid;
+  gap: 14px;
+  padding: 0 22px 24px;
+}
+
+/* 내용이 길어도 닫는 방법이 항상 보이게 한다 */
+.about-header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -12px;
+  padding: 10px 0 4px;
+  background: var(--color-surface);
+}
+
+.about h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.about h3 {
+  margin: 0 0 2px;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.about p {
+  color: var(--color-text-soft);
+}
+
+.about a {
+  color: var(--color-accent-text);
+}

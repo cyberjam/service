@@ -1,0 +1,115 @@
+import { DEFAULT_RADIUS_KM, RADIUS_STEPS_KM } from '../config.js';
+import {
+  createAppearance,
+  isSelectable,
+  NO_APPEARANCE,
+} from '../domain/appearance.js';
+import { SPECIES } from '../domain/notice.js';
+import { PLACE_TYPE } from '../domain/place.js';
+import { VERDICT } from '../domain/verdict.js';
+
+const MAX_NAME_LENGTH = 40;
+const DAY_PATTERN = /^\d{8}$/;
+const KOREA = { minLng: 124, maxLng: 132, minLat: 33, maxLat: 39 };
+
+/**
+ * 사용자가 입력한 실종 조건과 응답. 이 기기에만 저장한다.
+ * - place 실종 위치(Place) / lostDay 실종일 / species 동물 종류(null 은 전체)
+ * - radiusKm 적용 중인 반경 / preferredRadiusKm 사용자가 선택한 반경
+ * - isRadiusChosen 지금의 실종 위치에서 반경을 직접 선택했는지. 선택했으면 지명의 크기에 맞춰 넓히지 않는다
+ * - expandedFromKm 결과가 없어 자동으로 넓혔을 때 원래 반경. 아니면 0
+ * - verdicts 공고 id 별 응답 / knownNoticeIds 신규가 아닌 공고 id(null 은 첫 방문)
+ */
+export const createInitialState = () => ({
+  place: null,
+  lostDay: '',
+  species: null,
+  radiusKm: DEFAULT_RADIUS_KM,
+  preferredRadiusKm: DEFAULT_RADIUS_KM,
+  isRadiusChosen: false,
+  expandedFromKm: 0,
+  appearance: NO_APPEARANCE,
+  verdicts: {},
+  knownNoticeIds: null,
+});
+
+const isOneOf = (values, value) => Object.values(values).includes(value);
+
+const isInKorea = ({ lng, lat }) =>
+  lng > KOREA.minLng &&
+  lng < KOREA.maxLng &&
+  lat > KOREA.minLat &&
+  lat < KOREA.maxLat;
+
+const toText = (value) =>
+  typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : '';
+
+const toRecord = (value) =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
+/** 저장된 값이나 공유 링크에서 온 실종 위치를 검증한다. 쓸 수 없으면 null */
+const toPlace = (value) => {
+  const { name, lng, lat, type, district, sizeKm } = toRecord(value);
+  const isValid =
+    toText(name) !== '' && isInKorea({ lng, lat }) && isOneOf(PLACE_TYPE, type);
+  if (!isValid) return null;
+  return {
+    name: toText(name),
+    lng,
+    lat,
+    type,
+    district: toText(district),
+    sizeKm: Number.isFinite(sizeKm) ? sizeKm : 0,
+  };
+};
+
+const toRadius = (value) =>
+  RADIUS_STEPS_KM.includes(value) ? value : DEFAULT_RADIUS_KM;
+
+/** 선택지를 고치면 이전에 저장한 값이 선택지에 없을 수 있다. 그런 값은 지운다 */
+const toAppearance = (value) => {
+  const saved = toRecord(value);
+  return createAppearance((criterion) => {
+    const savedValue = toText(saved[criterion.name]);
+    return isSelectable(criterion, savedValue) ? savedValue : '';
+  });
+};
+
+const toVerdicts = (value) =>
+  Object.fromEntries(
+    Object.entries(toRecord(value)).filter(([, verdict]) =>
+      isOneOf(VERDICT, verdict),
+    ),
+  );
+
+/** 실종 조건만 검증한다. 공유 링크와 저장된 상태가 함께 쓴다 */
+export const toSearchConditions = (raw) => {
+  const { place, lostDay, species, preferredRadiusKm, isRadiusChosen } =
+    toRecord(raw);
+  const preferred = toRadius(preferredRadiusKm);
+  return {
+    place: toPlace(place),
+    lostDay: DAY_PATTERN.test(lostDay) ? lostDay : '',
+    species: isOneOf(SPECIES, species) ? species : null,
+    radiusKm: preferred,
+    preferredRadiusKm: preferred,
+    isRadiusChosen: isRadiusChosen === true,
+  };
+};
+
+/** 저장된 상태를 되살린다. 실종 위치가 없으면 응답만 유지한다 */
+export const restoreState = (saved) => {
+  const source = toRecord(saved);
+  const verdicts = toVerdicts(source.verdicts);
+  const conditions = toSearchConditions(source);
+  if (!conditions.place) return { ...createInitialState(), verdicts };
+  return {
+    ...createInitialState(),
+    ...conditions,
+    appearance: toAppearance(source.appearance),
+    verdicts,
+    knownNoticeIds: Array.isArray(source.knownNoticeIds)
+      ? source.knownNoticeIds
+      : null,
+  };
+};

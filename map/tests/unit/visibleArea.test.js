@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import {
+  centerOffset,
+  countryPadding,
+  searchAreaPadding,
+} from '../../site/static/js/map/visibleArea.js';
+
+const CLOSED_SHEET = { sheetWidth: 0, sheetHeight: 0 };
+
+/** 현황판 높이가 150px 이고 화면 아래에서 12px 떨어져 있는 휴대폰 */
+const PHONE = {
+  ...CLOSED_SHEET,
+  width: 390,
+  height: 780,
+  panelTop: 618,
+  panelRight: 378,
+};
+const LANDSCAPE_PHONE = {
+  ...CLOSED_SHEET,
+  width: 780,
+  height: 360,
+  panelTop: 200,
+  panelRight: 364,
+};
+const DESKTOP = {
+  ...CLOSED_SHEET,
+  width: 1280,
+  height: 800,
+  panelTop: 630,
+  panelRight: 396,
+};
+
+test('세로 화면에서는 위쪽 검색창과 아래쪽 현황판을 피한다', () => {
+  assert.deepEqual(countryPadding(PHONE), {
+    paddingTopLeft: [14, 122],
+    paddingBottomRight: [14, 180],
+  });
+  assert.deepEqual(searchAreaPadding(PHONE), {
+    paddingTopLeft: [22, 128],
+    paddingBottomRight: [22, 180],
+  });
+});
+
+test('낮은 화면에서는 위아래 여백을 화면 높이의 비율로 제한한다', () => {
+  const lowPhone = { ...PHONE, height: 400, panelTop: 200 };
+  assert.deepEqual(searchAreaPadding(lowPhone), {
+    paddingTopLeft: [22, 80],
+    paddingBottomRight: [22, 168],
+  });
+});
+
+test('넓은 화면과 가로 휴대폰에서는 왼쪽 현황판을 피한다', () => {
+  assert.deepEqual(searchAreaPadding(DESKTOP), {
+    paddingTopLeft: [420, 40],
+    paddingBottomRight: [60, 40],
+  });
+  assert.deepEqual(countryPadding(LANDSCAPE_PHONE), {
+    paddingTopLeft: [376, 115.2],
+    paddingBottomRight: [70, 16],
+  });
+});
+
+test('공고 상세가 아래에 있으면 핀을 검색창과 공고 상세 사이에 둔다', () => {
+  const screen = { ...PHONE, sheetWidth: 390, sheetHeight: 500 };
+  const [x, y] = centerOffset(screen);
+  const pinY = screen.height / 2 - y;
+  assert.equal(x, 0);
+  assert.ok(pinY > 64 && pinY < screen.height - screen.sheetHeight);
+});
+
+test('공고 상세가 옆에 있으면 핀을 남은 폭의 가운데에 둔다', () => {
+  assert.deepEqual(centerOffset({ ...DESKTOP, sheetWidth: 390 }), [203, 0]);
+  assert.deepEqual(
+    centerOffset({ ...LANDSCAPE_PHONE, sheetWidth: 350 }),
+    [183, -30],
+  );
+});

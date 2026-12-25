@@ -1,0 +1,602 @@
+/* 공고 상세: 머리글, 공고 목록, 사진, 전화 안내, 공고 정보, 응답 버튼 */
+
+/* 사진 높이는 화면 크기와, 위에 공고 목록(.notice-strip)이 있는지에 따라 달라진다 */
+#sheet {
+  --photo-height: min(34vh, 300px);
+  --photo-height-below-strip: min(27vh, 236px);
+
+  position: absolute;
+  z-index: var(--layer-sheet);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 75%;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  background: var(--color-surface);
+  box-shadow: 0 -6px 26px var(--color-shadow);
+  animation: sheet-rise 0.24s ease-out;
+}
+
+@keyframes sheet-rise {
+  from {
+    opacity: 0.4;
+    transform: translateY(40px);
+  }
+}
+
+.searching #sheet {
+  display: none;
+}
+
+/* ── 머리글 ── */
+
+.sheet-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 4px 6px 4px 18px;
+}
+
+.sheet-header h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.sheet-header h2 small {
+  display: block;
+  color: var(--color-text-faint);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.sheet-header .new-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-badge);
+  font-weight: 700;
+  line-height: 17px;
+}
+
+.undo {
+  flex: none;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--color-text-soft);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+/* ── 공고 목록: 여러 건을 넘겨 볼 때의 썸네일과 이전·다음 버튼 ── */
+
+.notice-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 6px 8px;
+}
+
+.notice-strip .icon-button {
+  width: 40px;
+}
+
+.notice-strip .icon-button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.thumbs {
+  position: relative;
+  display: flex;
+  flex: 1;
+  justify-content: safe center;
+  gap: 10px;
+  min-width: 0;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.thumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.thumb {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.thumb .face {
+  opacity: 0.62;
+}
+
+.thumb[aria-current] {
+  box-shadow: 0 0 0 3.5px var(--color-accent);
+}
+
+.thumb[aria-current] .face {
+  opacity: 1;
+}
+
+.thumb.held::after,
+.thumb.candidate::after {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: var(--color-surface);
+  font-size: var(--text-badge);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.thumb.held::after {
+  content: '?';
+  background: var(--color-focus);
+}
+
+.thumb.candidate::after {
+  content: '✓';
+  background: var(--color-text);
+}
+
+/* ── 본문 ── */
+
+/* 내용이 화면보다 길어도 사진 자리의 안내가 잘리지 않게 줄 높이를 내용에 맞춘다 */
+.sheet-body {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 14px;
+  min-height: 0;
+  padding: 0 18px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.notice-strip ~ .sheet-body {
+  --photo-height: var(--photo-height-below-strip);
+}
+
+/* 다음 공고는 오른쪽에서, 이전 공고는 왼쪽에서 들어온다 */
+.sheet-body.from-right {
+  animation: slide-from-right 0.22s ease-out;
+}
+
+.sheet-body.from-left {
+  animation: slide-from-left 0.22s ease-out;
+}
+
+@keyframes slide-from-right {
+  from {
+    opacity: 0.25;
+    transform: translateX(44px);
+  }
+}
+
+@keyframes slide-from-left {
+  from {
+    opacity: 0.25;
+    transform: translateX(-44px);
+  }
+}
+
+/* ── 사진 ── */
+
+.photo-viewer {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--photo-height);
+  overflow: hidden;
+  border-radius: var(--radius-block);
+  background: var(--color-surface-soft);
+}
+
+.photo-viewer.zoomable {
+  cursor: zoom-in;
+}
+
+.photo-roll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.photo-roll::-webkit-scrollbar {
+  display: none;
+}
+
+.photo-page {
+  position: relative;
+  display: grid;
+  flex: 0 0 100%;
+  place-items: center;
+  min-width: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.photo-page img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.photo-viewer:has(.photo-message) {
+  height: auto;
+  min-height: var(--photo-height);
+}
+
+/* 왼쪽 위의 공고 기간 표시(.deadline)와 겹치지 않게 위를 비운다 */
+.photo-viewer .photo-message {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 46px 20px 14px;
+  color: var(--color-text-soft);
+  text-align: center;
+}
+
+.photo-viewer .photo-message button,
+.photo-viewer .photo-message a {
+  display: grid;
+  place-items: center;
+  min-height: var(--touch-target);
+  padding: 0 18px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: 0 1px 5px var(--color-shadow);
+  color: var(--color-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.deadline {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 11px;
+  border-radius: var(--radius-box);
+  background: var(--color-text);
+  color: var(--color-surface);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.deadline.urgent {
+  background: var(--color-urgent);
+}
+
+.page-button {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-photo-control);
+  color: var(--color-on-photo);
+  font-size: var(--text-note);
+  font-weight: 700;
+}
+
+.photo-viewer .close-mark {
+  display: none;
+}
+
+/* ── 사진 크게 보기 ── */
+
+.photo-viewer.enlarged {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+  background: var(--color-photo-backdrop);
+  cursor: zoom-out;
+}
+
+.photo-viewer.enlarged .deadline {
+  display: none;
+}
+
+.photo-viewer.enlarged .close-mark {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border-radius: 50%;
+  background: var(--color-photo-control);
+  color: var(--color-on-photo);
+}
+
+.photo-viewer.enlarged .page-button {
+  right: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: translateX(50%);
+}
+
+/* ── 전화 안내 ── */
+
+.call-box {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-radius: var(--radius-block);
+  background: var(--color-accent-wash);
+}
+
+.call-box strong {
+  font-size: 27px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.call-box small {
+  color: var(--color-text-soft);
+  font-size: var(--text-note);
+}
+
+.copy-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.copy-actions button,
+.copy-actions a {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-action);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.copy-actions a {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.found-button {
+  min-height: 46px;
+  margin-top: 6px;
+  border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+  color: var(--color-accent-text);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+/* ── 공고 정보 ── */
+
+.profile h3 {
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.profile p {
+  color: var(--color-text-soft);
+}
+
+.profile .note {
+  color: var(--color-text-faint);
+}
+
+.profile .adoption-warning {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-urgent-wash);
+  color: var(--color-urgent);
+  font-weight: 700;
+}
+
+.facts {
+  display: grid;
+  gap: 10px;
+}
+
+.facts div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.facts dt {
+  color: var(--color-text-faint);
+  font-size: var(--text-label);
+}
+
+.phone-number {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-height: var(--touch-target);
+  color: var(--color-accent-text);
+  font-size: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.facts small {
+  display: block;
+  color: var(--color-text-faint);
+  font-size: var(--text-label);
+  line-height: 1.45;
+}
+
+/* ── 응답 버튼 ── */
+
+.sheet-footer {
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.sheet-footer button,
+.sheet-footer a {
+  display: grid;
+  place-items: center;
+  min-height: 50px;
+  padding: 0 10px;
+  border-radius: var(--radius-box);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* 대부분의 공고에 누르는 버튼이라 가장 크게 둔다 */
+.sheet-footer .answer-no {
+  grid-column: 1 / -1;
+  min-height: 56px;
+  background: var(--color-surface-soft);
+  font-size: var(--text-strong);
+}
+
+.answer-hold {
+  box-shadow: inset 0 0 0 1.5px var(--color-border);
+  color: var(--color-text-soft);
+}
+
+.answer-yes {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+/* ── 화면 크기별 배치 ── */
+
+@media (max-width: 819px) and (max-height: 700px) {
+  #sheet {
+    --photo-height: 31vh;
+    --photo-height-below-strip: 22vh;
+  }
+
+  .notice-strip {
+    padding-bottom: 5px;
+  }
+
+  .thumb {
+    width: 42px;
+    height: 42px;
+  }
+
+  .sheet-footer {
+    padding: 8px 18px 10px;
+  }
+
+  .sheet-footer button,
+  .sheet-footer a {
+    min-height: 46px;
+  }
+
+  .sheet-footer .answer-no {
+    min-height: 50px;
+  }
+}
+
+/* 넓은 화면과 가로로 든 휴대폰: 화면 오른쪽에 띄운다 */
+@media (min-width: 820px) and (min-height: 521px),
+  (min-width: 560px) and (max-height: 520px) {
+  #sheet {
+    top: max(var(--sheet-edge), env(safe-area-inset-top));
+    right: max(var(--sheet-edge), env(safe-area-inset-right));
+    bottom: max(var(--sheet-edge), env(safe-area-inset-bottom));
+    left: auto;
+    width: var(--sheet-width);
+    max-height: none;
+    padding-bottom: 0;
+  }
+}
+
+@media (min-width: 820px) and (min-height: 521px) {
+  #sheet {
+    --photo-height: min(38vh, 340px);
+    --photo-height-below-strip: min(35vh, 320px);
+
+    border-radius: var(--radius-sheet);
+  }
+
+  .searching #sheet {
+    display: flex;
+  }
+
+  .photo-viewer.enlarged {
+    inset: var(--edge) var(--sheet-space) var(--edge) var(--edge);
+    border-radius: var(--radius-sheet);
+  }
+}
+
+@media (min-width: 560px) and (max-height: 520px) {
+  #sheet {
+    --photo-height: 46vh;
+    --photo-height-below-strip: 36vh;
+
+    border-radius: var(--radius-panel);
+  }
+
+  .sheet-header {
+    min-height: 46px;
+  }
+
+  .sheet-footer {
+    grid-template-columns: 1fr 1fr 1fr;
+    padding: 8px 12px;
+  }
+
+  .sheet-footer button,
+  .sheet-footer a {
+    min-height: 46px;
+    padding: 0 4px;
+    font-size: var(--text-label);
+  }
+
+  .sheet-footer .answer-no {
+    grid-column: auto;
+    min-height: 46px;
+    font-size: var(--text-label);
+  }
+}
