@@ -23,8 +23,8 @@ export const officialSiteLink = (label) => ({
 const describeBeforeLoss = ({ count, beforeLossCount }) => {
   if (beforeLossCount === 0) return '';
   return beforeLossCount === count
-    ? '(전부 실종 전날 발견)'
-    : `(${beforeLossCount}마리는 실종 전날 발견)`;
+    ? '(전부 실종일 이전 발견)'
+    : `(${beforeLossCount}마리는 실종일 이전 발견)`;
 };
 
 const widerSearchAction = (widerSearch) => {

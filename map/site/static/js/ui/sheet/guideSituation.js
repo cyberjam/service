@@ -45,7 +45,7 @@ export const STAGE = {
  * @typedef {object} WiderSearch
  * @property {number} radiusKm
  * @property {number} count
- * @property {number} beforeLossCount  실종 전날 발견된 것으로 적힌 수
+ * @property {number} beforeLossCount  발견일이 실종일보다 이르게 적힌 수
  */
 
 const ANY_ANIMAL = '동물';

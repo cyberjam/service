@@ -16,6 +16,10 @@ const radiusToCover = (place) =>
     ? 0
     : Math.min(MAX_PLACE_SIZE_KM, place.sizeKm * PLACE_SIZE_MARGIN);
 
+/** 반경이 지명의 크기보다 좁은지. 이때는 직접 선택한 반경만 넓히지 않고 그대로 쓴다 */
+export const isNarrowerThanPlace = (radiusKm, place) =>
+  radiusKm < radiusToCover(place);
+
 const startingRadius = ({ place, preferredRadiusKm, isRadiusChosen }) => {
   const minimumKm = isRadiusChosen ? 0 : radiusToCover(place);
   const requiredKm = Math.max(preferredRadiusKm, minimumKm);

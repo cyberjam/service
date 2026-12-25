@@ -1,3 +1,4 @@
+import { isNarrowerThanPlace } from '../domain/searchRadius.js';
 import { toSearchConditions } from './searchState.js';
 
 /**
@@ -21,9 +22,11 @@ export const toShareHash = ({
     size: place.sizeKm,
     radius: preferredRadiusKm,
   });
-  // 역처럼 크기가 0 인 위치에서는 검색 결과가 같으므로 구분하지 않는다.
-  // 같은 조건인데 주소가 다르면 북마크로 다시 열 때 새 조건으로 처리된다
-  if (isRadiusChosen && place.sizeKm > 0) params.set('chosen', '1');
+  // 직접 선택했는지에 따라 결과가 달라질 때만 담는다. 같은 조건인데 주소가 다르면
+  // 북마크로 다시 열 때 새 조건으로 처리된다
+  const isKeptNarrow =
+    isRadiusChosen && isNarrowerThanPlace(preferredRadiusKm, place);
+  if (isKeptNarrow) params.set('chosen', '1');
   if (lostDay) params.set('lost', lostDay);
   if (species) params.set('species', species);
   return `#${params}`;

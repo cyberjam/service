@@ -74,17 +74,17 @@ test('실종 직후이거나 보류한 공고만 남았으면 강조하지 않�
   assert.deepEqual(primaryLabelsFor({ heldCount: 2 }), []);
 });
 
-test('반경 확대 버튼은 실종 전날 발견분이 섞여 있으면 함께 알린다', () => {
+test('반경 확대 버튼은 실종일 이전 발견분이 섞여 있으면 함께 알린다', () => {
   const labelFor = (count, beforeLossCount) =>
     labelsFor({ widerSearch: { radiusKm: 30, count, beforeLossCount } })[0];
   assert.equal(labelFor(1200, 0), '반경 30km로 확대 · 1,200마리 추가');
   assert.equal(
     labelFor(8, 2),
-    '반경 30km로 확대 · 8마리 추가 (2마리는 실종 전날 발견)',
+    '반경 30km로 확대 · 8마리 추가 (2마리는 실종일 이전 발견)',
   );
   assert.equal(
     labelFor(2, 2),
-    '반경 30km로 확대 · 2마리 추가 (전부 실종 전날 발견)',
+    '반경 30km로 확대 · 2마리 추가 (전부 실종일 이전 발견)',
   );
 });
 

@@ -142,7 +142,7 @@ export class NoticeFinder {
     return similarity(notice, this.#state.appearance);
   }
 
-  /** 실종 전날 발견된 것으로 적힌 공고 */
+  /** 발견일이 실종일보다 이르게 적힌 공고 */
   isFoundBeforeLoss(notice) {
     const { lostDay } = this.#state;
     return lostDay !== '' && notice.foundDay < lostDay;
@@ -185,7 +185,7 @@ export class NoticeFinder {
     };
   }
 
-  /** 실종 전날 발견분은 조금 뒤로 미룬다 */
+  /** 발견일이 실종일보다 이르게 적힌 공고는 조금 뒤로 미룬다 */
   #likeness(notice) {
     return this.similarityOf(notice) - Number(this.isFoundBeforeLoss(notice));
   }
