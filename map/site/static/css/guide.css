@@ -1,0 +1,159 @@
+/* 실종 대응 방법: 확인 결과, 다음 행동 버튼, 할 일, 보호소 연락처, 보호 종료 동물 */
+
+.guide {
+  gap: 12px;
+  padding-bottom: 22px;
+}
+
+.guide .lead {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.guide h3 {
+  font-size: var(--text-heading);
+  font-weight: 700;
+}
+
+.guide section {
+  display: grid;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.guide section p,
+.guide section li {
+  color: var(--color-text-soft);
+}
+
+/* ── 다음 행동 버튼 ── */
+
+.guide-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.guide-buttons .note {
+  margin: -3px 0 5px;
+  text-align: center;
+}
+
+/* ── 할 일 목록 ── */
+
+.todo {
+  display: grid;
+  gap: 16px;
+  counter-reset: step;
+}
+
+.todo > li {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding-left: 36px;
+  counter-increment: step;
+}
+
+.todo > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 25px;
+  text-align: center;
+}
+
+.todo > li > b {
+  font-size: var(--text-heading);
+  line-height: 1.55;
+}
+
+/* ── 보호소 연락처와 보호 종료 동물 ── */
+
+.detail-list {
+  display: grid;
+  gap: 8px;
+}
+
+.detail-list li {
+  display: grid;
+  gap: 5px;
+  padding: 11px 14px;
+  border-radius: var(--radius-box);
+  background: var(--color-surface-soft);
+}
+
+.detail-list b,
+.detail-list small,
+.detail-list strong {
+  display: block;
+}
+
+.detail-list b {
+  color: var(--color-text);
+}
+
+.detail-list small {
+  font-size: var(--text-note);
+}
+
+.detail-list a {
+  display: grid;
+  place-items: center;
+  min-height: var(--touch-target);
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: var(--text-action);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* 전화번호, 전화 걸기, 복사 */
+.phone-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.phone-line strong {
+  flex: 1;
+  min-width: max-content;
+  color: var(--color-text);
+  font-size: var(--text-strong);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.phone-line a,
+.phone-line button {
+  flex: none;
+  min-width: 54px;
+  min-height: var(--touch-target);
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-action);
+  font-weight: 700;
+}
+
+.phone-line button {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+/* 좁은 화면에서도 전화번호와 버튼 두 개가 한 줄에 들어가게 한다 */
+@media (max-width: 379px) {
+  .phone-line strong {
+    font-size: var(--text-action);
+  }
+}

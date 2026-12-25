@@ -1,0 +1,199 @@
+import { LARGEST_RADIUS_KM } from '../config.js';
+import { matchesAppearance, similarity } from './appearance.js';
+import { daysBetween } from './dates.js';
+import { distanceKm } from './geo.js';
+import { GWANGJU_NAME, isGwangjuDistrict } from './gwangju.js';
+import { isDistrict } from './place.js';
+import { VERDICT } from './verdict.js';
+
+/** 발견일을 하루 빠르게 적는 보호소가 있어 실종 전날 발견분까지 포함한다 */
+const FOUND_DAY_TOLERANCE = 1;
+/** 상세 위치를 모르는 공고는 오차만큼 넉넉히 포함하되 이 거리까지만 */
+const MAX_VAGUE_ALLOWANCE_KM = 12;
+
+/** 공고의 관할이 실종 위치의 시·군·구에 속하는지. '세종' 같은 시·도 단위도 처리한다 */
+const isSameDistrict = (noticeDistrict, placeDistrict) => {
+  if (placeDistrict === GWANGJU_NAME) return isGwangjuDistrict(noticeDistrict);
+
+  const [province, city] = placeDistrict.split(' ');
+  if (!city) return noticeDistrict.split(' ')[0] === province;
+  return noticeDistrict === placeDistrict || noticeDistrict === province;
+};
+
+const compareReviewItems = (a, b) =>
+  Number(b.isNew) - Number(a.isNew) ||
+  b.likeness - a.likeness ||
+  a.reachKm - b.reachKm;
+
+/** 실종 조건 하나에 대한 공고 조회. 상태가 바뀌면 새로 만든다 */
+export class NoticeFinder {
+  #catalog;
+
+  #state;
+
+  #knownIds;
+
+  constructor(catalog, state) {
+    this.#catalog = catalog;
+    this.#state = state;
+    this.#knownIds = state.knownNoticeIds && new Set(state.knownNoticeIds);
+  }
+
+  verdictOf(notice) {
+    return this.#state.verdicts[notice.id];
+  }
+
+  /** 동물 종류와 실종일이 조건에 맞는 공고 */
+  matchesSearch(notice) {
+    const { species } = this.#state;
+    const isSpecies = species === null || notice.species === species;
+    return isSpecies && this.#isFoundAfterLoss(notice);
+  }
+
+  /**
+   * 지도에 표시할 공고.
+   * 외형 조건은 전체 보기에서만 필터로 쓴다. 보호소 표기에 오기가 있어,
+   * 실종 위치를 지정한 뒤에는 제외하지 않고 정렬에만 반영한다.
+   */
+  isListed(notice) {
+    if (this.#isRejected(notice) || !this.matchesSearch(notice)) return false;
+    const { place, appearance } = this.#state;
+    return place !== null || matchesAppearance(notice, appearance);
+  }
+
+  listed() {
+    return this.#catalog.notices.filter((notice) => this.isListed(notice));
+  }
+
+  distanceKm(notice) {
+    const { place } = this.#state;
+    return place ? distanceKm(place, notice) : 0;
+  }
+
+  isOwnDistrict(notice) {
+    return isSameDistrict(notice.districtKey, this.#state.place.district);
+  }
+
+  /** 검색 범위 안의 공고. 시·군·구로 검색하면 해당 시·군·구 공고를 모두 포함한다 */
+  isInside(notice, radiusKm = this.#state.radiusKm) {
+    const allowance = notice.hasVagueLocation
+      ? Math.min(notice.errorKm, MAX_VAGUE_ALLOWANCE_KM)
+      : 0;
+    return (
+      this.distanceKm(notice) <= radiusKm + allowance ||
+      this.#isInSearchedDistrict(notice)
+    );
+  }
+
+  /** 범위 안에서 제외하지 않은 공고 */
+  nearby(radiusKm) {
+    return this.listed().filter((notice) => this.isInside(notice, radiusKm));
+  }
+
+  /** 범위 안에서 아직 응답하지 않은 공고. 신규, 유사도, 거리 순 */
+  unanswered(radiusKm) {
+    return this.nearby(radiusKm)
+      .filter((notice) => !this.verdictOf(notice))
+      .map((notice) => this.#toReviewItem(notice))
+      .sort(compareReviewItems)
+      .map(({ notice }) => notice);
+  }
+
+  /** 응답과 관계없이 동물 종류, 실종일, 검색 범위가 모두 맞는 공고 */
+  isRelevant(notice) {
+    return this.matchesSearch(notice) && this.isInside(notice);
+  }
+
+  /** 범위 안에서 응답한 공고(제외, 보류, 문의 후보) */
+  answeredNearby() {
+    return this.#catalog.notices.filter(
+      (notice) => this.verdictOf(notice) && this.isRelevant(notice),
+    );
+  }
+
+  held() {
+    return this.nearby().filter(
+      (notice) => this.verdictOf(notice) === VERDICT.HELD,
+    );
+  }
+
+  /** '우리 아이 같아요'로 표시한 공고. 검색 범위와 무관하게 전부 */
+  candidates() {
+    return this.#catalog.notices.filter(
+      (notice) => this.verdictOf(notice) === VERDICT.CANDIDATE,
+    );
+  }
+
+  rejectedCount() {
+    return this.#catalog.notices.filter((notice) => this.#isRejected(notice))
+      .length;
+  }
+
+  /** 상세 위치를 몰라 범위 밖인데도 넉넉히 포함한 공고 수 */
+  countVague(notices) {
+    return notices.filter(
+      (notice) =>
+        notice.hasVagueLocation &&
+        this.distanceKm(notice) > this.#state.radiusKm &&
+        !this.#isInSearchedDistrict(notice),
+    ).length;
+  }
+
+  similarityOf(notice) {
+    return similarity(notice, this.#state.appearance);
+  }
+
+  /** 실종 전날 발견된 것으로 적힌 공고 */
+  isFoundBeforeLoss(notice) {
+    const { lostDay } = this.#state;
+    return lostDay !== '' && notice.foundDay < lostDay;
+  }
+
+  /** 지난 방문 이후 새로 올라온 공고. 가장 넓은 검색 반경 밖은 기억해 두지 않아 판단하지 않는다 */
+  isNew(notice) {
+    return (
+      this.#knownIds !== null &&
+      !this.#knownIds.has(notice.id) &&
+      this.isInside(notice, LARGEST_RADIUS_KM)
+    );
+  }
+
+  newOnes() {
+    return this.unanswered().filter((notice) => this.isNew(notice));
+  }
+
+  #isRejected(notice) {
+    return this.verdictOf(notice) === VERDICT.REJECTED;
+  }
+
+  #isFoundAfterLoss(notice) {
+    const { place, lostDay } = this.#state;
+    if (!place || !lostDay) return true;
+    return daysBetween(lostDay, notice.foundDay) >= -FOUND_DAY_TOLERANCE;
+  }
+
+  #isInSearchedDistrict(notice) {
+    return isDistrict(this.#state.place) && this.isOwnDistrict(notice);
+  }
+
+  /** 정렬 기준은 공고마다 한 번만 계산한다 */
+  #toReviewItem(notice) {
+    return {
+      notice,
+      isNew: this.isNew(notice),
+      likeness: this.#likeness(notice),
+      reachKm: this.#reachKm(notice),
+    };
+  }
+
+  /** 실종 전날 발견분은 조금 뒤로 미룬다 */
+  #likeness(notice) {
+    return this.similarityOf(notice) - Number(this.isFoundBeforeLoss(notice));
+  }
+
+  /** 상세 위치를 모르는 공고는 오차의 절반만큼은 떨어진 것으로 본다 */
+  #reachKm(notice) {
+    const vagueKm = notice.hasVagueLocation ? notice.errorKm / 2 : 0;
+    return Math.max(this.distanceKm(notice), vagueKm);
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "root": true,
+  "env": {
+    "browser": true,
+    "es2022": true
+  },
+  "extends": ["airbnb-base", "prettier"],
+  "parserOptions": {
+    "ecmaVersion": "latest",
+    "sourceType": "module"
+  },
+  "ignorePatterns": ["site/static/vendor/"],
+  "rules": {
+    // 번들러 없이 브라우저가 직접 읽으므로 import 에 확장자가 필요하다
+    "import/extensions": ["error", "ignorePackages"],
+    // 이름 있는 export 는 어느 파일에서나 같은 이름으로 검색된다
+    "import/prefer-default-export": "off",
+    // 오류 기록은 남기고 디버깅용 출력만 막는다
+    "no-console": ["error", { "allow": ["warn", "error"] }],
+    // 코드 기준의 수치: 함수 30줄, 인수 3개
+    "max-lines-per-function": [
+      "error",
+      { "max": 30, "skipBlankLines": true, "skipComments": true }
+    ],
+    "max-params": ["error", 3]
+  },
+  "overrides": [
+    {
+      "files": ["tests/**", "playwright.config.js"],
+      "env": { "node": true },
+      "rules": {
+        "import/no-extraneous-dependencies": [
+          "error",
+          { "devDependencies": true }
+        ]
+      }
+    },
+    {
+      "files": ["tests/e2e/**"],
+      "rules": {
+        // 화면 조작은 앞 동작이 끝난 뒤 차례로 해야 한다
+        "no-await-in-loop": "off"
+      }
+    }
+  ]
+}

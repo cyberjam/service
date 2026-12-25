@@ -1,0 +1,173 @@
+/* 기본 요소, 화면 뼈대, 여러 화면이 함께 쓰는 모양 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: var(--map-sea);
+  color: var(--color-text);
+  font: 500 var(--text-body) / 1.5 var(--font-family);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+img {
+  max-width: 100%;
+}
+
+button,
+input,
+select {
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 읽기 시작할 자리를 화면 낭독기에 알리려고 코드로 옮긴 초점이라 테두리를 그리지 않는다 */
+[tabindex='-1']:focus {
+  outline: none;
+}
+
+/* 요소마다 display 를 따로 지정하므로 우선순위를 높여야 hidden 속성이 항상 통한다 */
+[hidden] {
+  display: none !important;
+}
+
+#app {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* 가장 중요한 동작 하나에만 쓰는 강조 버튼 */
+.primary-button {
+  min-height: 48px;
+  padding: 0 8px;
+  border-radius: var(--radius-button);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+}
+
+a.primary-button {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* 보조 버튼 */
+.secondary-button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: var(--radius-button);
+  background: var(--color-surface-soft);
+  color: var(--color-text);
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* 아이콘만 있는 버튼 */
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border-radius: var(--radius-control);
+  color: var(--color-text-soft);
+}
+
+.note {
+  color: var(--color-text-faint);
+  font-size: var(--text-note);
+}
+
+/* 모양은 버튼으로 그리고, 고르기는 기기의 기본 선택창에 맡긴다 */
+.chip select,
+.lost-day select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: var(--text-input);
+  cursor: pointer;
+}
+
+.chip option,
+.lost-day option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.chip:focus-within,
+.lost-day:focus-within {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* 전화번호는 한 번 눌러 전체를 선택할 수 있게 한다 */
+.call-box strong,
+.phone-line strong,
+.facts strong {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+/* 클립보드 권한이 없을 때 복사에 쓰는 임시 입력창 */
+.copy-field {
+  position: fixed;
+  top: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

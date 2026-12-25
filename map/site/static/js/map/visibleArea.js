@@ -1,0 +1,117 @@
+/**
+ * 검색창, 현황판, 공고 상세에 가리지 않고 지도가 보이는 영역을 계산한다. 단위는 CSS 픽셀이다.
+ *
+ * @typedef {object} Screen
+ * @property {number} width
+ * @property {number} height
+ * @property {number} panelTop     현황판의 위쪽 끝
+ * @property {number} panelRight   현황판의 오른쪽 끝
+ * @property {number} sheetWidth   공고 상세의 크기. 닫혀 있으면 0
+ * @property {number} sheetHeight
+ */
+
+/** CSS 의 화면 구분과 같다. 두 화면에서는 현황판이 왼쪽에, 나머지에서는 아래쪽에 있다 */
+const isLandscapePhone = ({ width, height }) => width >= 560 && height <= 520;
+const isWide = ({ width, height }) => width >= 820 && height > 520;
+
+/** 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격 */
+const COUNTRY_MARGIN = {
+  wide: { panel: 24, vertical: 24, right: 40 },
+  phone: {
+    panel: 18,
+    side: 14,
+    top: 122,
+    maxTopRatio: 0.3,
+    maxBottomRatio: 0.3,
+  },
+};
+const SEARCH_MARGIN = {
+  wide: { panel: 24, vertical: 40, right: 60 },
+  phone: {
+    panel: 18,
+    side: 22,
+    top: 128,
+    maxTopRatio: 0.2,
+    maxBottomRatio: 0.42,
+  },
+};
+const LANDSCAPE_MARGIN = {
+  panel: 12,
+  top: 118,
+  maxTopRatio: 0.32,
+  right: 70,
+  bottom: 16,
+};
+
+const widePadding = ({ panelRight }, margin) => ({
+  paddingTopLeft: [panelRight + margin.panel, margin.vertical],
+  paddingBottomRight: [margin.right, margin.vertical],
+});
+
+/** 낮은 화면에서 여백이 지도를 다 차지하지 않게 높이의 비율로 제한한다 */
+const landscapePadding = ({ height, panelRight }, margin) => ({
+  paddingTopLeft: [
+    panelRight + margin.panel,
+    Math.min(margin.top, height * margin.maxTopRatio),
+  ],
+  paddingBottomRight: [margin.right, margin.bottom],
+});
+
+const phonePadding = ({ height, panelTop }, margin) => {
+  const bottom = height - panelTop + margin.panel;
+  return {
+    paddingTopLeft: [
+      margin.side,
+      Math.min(margin.top, height * margin.maxTopRatio),
+    ],
+    paddingBottomRight: [
+      margin.side,
+      Math.min(bottom, height * margin.maxBottomRatio),
+    ],
+  };
+};
+
+const createPadding = (screen, margin) => {
+  if (isLandscapePhone(screen)) {
+    return landscapePadding(screen, LANDSCAPE_MARGIN);
+  }
+  if (isWide(screen)) return widePadding(screen, margin.wide);
+  return phonePadding(screen, margin.phone);
+};
+
+/** 한국 전체를 맞출 때 Leaflet fitBounds 에 넘기는 여백 */
+export const countryPadding = (screen) => createPadding(screen, COUNTRY_MARGIN);
+
+/** 검색 범위를 맞출 때 Leaflet fitBounds 에 넘기는 여백 */
+export const searchAreaPadding = (screen) =>
+  createPadding(screen, SEARCH_MARGIN);
+
+/** 휴대폰에서 검색창 아래쪽 끝 */
+const SEARCH_BAR_BOTTOM = 64;
+/** 핀은 가리키는 위치보다 위에 그려지므로, 가운데로 보이려면 그만큼 내려야 한다 */
+const PIN_HALF_HEIGHT = 26;
+/** 공고 상세가 화면보다 이만큼 넘게 좁으면 아래가 아니라 오른쪽에 붙은 것이다 */
+const FULL_WIDTH_TOLERANCE = 40;
+/** 오른쪽에 붙은 공고 상세와 화면 가장자리 사이 여백의 절반 */
+const HALF_SHEET_EDGE = 8;
+/** 가로로 든 휴대폰에서는 위쪽 검색창을 피해 핀을 가운데보다 아래에 둔다 */
+const LANDSCAPE_DROP = 30;
+
+const offsetBesideSheet = (screen) => [
+  screen.sheetWidth / 2 + HALF_SHEET_EDGE,
+  isLandscapePhone(screen) ? -LANDSCAPE_DROP : 0,
+];
+
+const offsetAboveSheet = ({ height, sheetHeight }) => {
+  const visibleCenter = (SEARCH_BAR_BOTTOM + height - sheetHeight) / 2;
+  return [0, height / 2 - visibleCenter - PIN_HALF_HEIGHT];
+};
+
+/**
+ * 핀이 공고 상세에 가리지 않는 영역의 가운데에 오도록 지도 중심을 핀에서 옮길 거리.
+ * @returns {[number, number]}
+ */
+export const centerOffset = (screen) => {
+  const isBeside = screen.sheetWidth < screen.width - FULL_WIDTH_TOLERANCE;
+  return isBeside ? offsetBesideSheet(screen) : offsetAboveSheet(screen);
+};

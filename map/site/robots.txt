@@ -1,0 +1,5 @@
+# 별도 도메인을 연결했을 때 적용된다. 하위 경로(/service/)의 robots.txt 는 검색 엔진이 읽지 않는다.
+# 보호가 끝난 동물의 사진은 삭제하므로 이미지 검색에 남지 않게 한다.
+User-agent: *
+Disallow: /photo/
+Disallow: /face/
