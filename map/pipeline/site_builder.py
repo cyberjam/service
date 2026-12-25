@@ -5,7 +5,7 @@ import json
 import re
 import shutil
 import tempfile
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Protocol, Self
 
 from .notices import COLLECTED_AT_FORMAT
+from .public_api import KST
 from .settings import MAP_DIRECTORY, Settings
 
 SITE_DIR = MAP_DIRECTORY / "site"
 STATIC_DIR = "static"
-STATIC_VERSIONS = "static-*"
 INDEX_PAGE = "index.html"
 DAY_DIR = "day"
 BUILD_FILE = "build.json"
@@ -27,7 +27,6 @@ HIDDEN_FILES = ".*"
 
 BUILD_ID_FORMAT = "%Y%m%d-%H%M"
 STATIC_HASH_LENGTH = 8
-KEPT_BUILDS = 5
 
 STATIC_REFERENCE = re.compile(r"(?<![\w-])static/")
 MODULE_FILES = "js/**/*.js"
@@ -62,6 +61,11 @@ class BuildInfo:
         )
 
 
+def read_build_time(build_id: str) -> datetime:
+    """빌드 이름에 담긴 수집 시각. 형식이 다르면 ValueError 를 낸다."""
+    return datetime.strptime(build_id, BUILD_ID_FORMAT).replace(tzinfo=KST)
+
+
 class SiteBuilder:
     """배포할 사이트 폴더를 만든다."""
 
@@ -93,13 +97,15 @@ class SiteBuilder:
                 "contactUrl": self._settings.contact_url,
             }
             write_json(new_dir / BUILD_FILE, build)
+            # 이전 빌드를 보관할 때 어느 static 을 쓰던 빌드인지 알 수 있게 한다
+            write_json(new_dir / data_path / BUILD_FILE, build)
             for part in self._parts:
                 part.export(new_dir)
 
     def _add_static(self, new_dir: Path) -> str:
         """static/ 을 내용 해시가 붙은 이름으로 복사하고 그 이름을 돌려준다."""
         copied_dir = new_dir / STATIC_DIR
-        _copy_directory(self._site_dir / STATIC_DIR, copied_dir)
+        copy_directory(self._site_dir / STATIC_DIR, copied_dir)
         static_path = f"{STATIC_DIR}-{hash_directory(copied_dir)}"
         copied_dir.rename(new_dir / static_path)
         return static_path
@@ -115,63 +121,6 @@ class SiteBuilder:
         )
         page = rewrite_index_page(html, static_path, self._settings.site_url)
         index_path.write_text(page, encoding="utf-8")
-
-
-class BuildCache:
-    """이미 열려 있는 화면이 깨지지 않도록 이전 빌드의 자료와 static 을 보관한다."""
-
-    def __init__(self, directory: Path) -> None:
-        self._directory = directory
-
-    def previous_meta(self) -> dict | None:
-        """직전 빌드 core.json 의 meta. 보관한 빌드가 없으면 None."""
-        last_build = self._read_last_build()
-        if last_build is None:
-            return None
-        return read_json(self._directory / last_build["dataPath"] / CORE_FILE)["meta"]
-
-    def export(self, output_dir: Path) -> None:
-        """최근 빌드의 자료와 직전 static 버전을 출력 폴더에 더한다."""
-        last_build = self._read_last_build()
-        if last_build is None:
-            return
-        for path in [
-            *self._recent_days(output_dir),
-            *self._previous_statics(output_dir, last_build["staticPath"]),
-        ]:
-            _copy_directory(path, output_dir / path.relative_to(self._directory))
-
-    def save(self, output_dir: Path) -> None:
-        """출력 폴더의 빌드를 다음 실행을 위해 보관한다."""
-        shutil.rmtree(self._directory, ignore_errors=True)
-        for path in [output_dir / DAY_DIR, *output_dir.glob(STATIC_VERSIONS)]:
-            _copy_directory(path, self._directory / path.name)
-        shutil.copy2(output_dir / BUILD_FILE, self._directory)
-
-    def forget(self, notice_ids: Collection[str]) -> None:
-        """이전 빌드의 자료에서도 해당 공고를 지운다."""
-        if not notice_ids:
-            return
-        for path in self._directory.glob(f"{DAY_DIR}/*/*.json"):
-            write_json(path, without_notices(read_json(path), notice_ids))
-
-    def _read_last_build(self) -> dict | None:
-        path = self._directory / BUILD_FILE
-        return read_json(path) if path.exists() else None
-
-    def _recent_days(self, output_dir: Path) -> list[Path]:
-        """이번 빌드와 합쳐 KEPT_BUILDS 개가 되도록 최근 것부터 고른다."""
-        newest_first = sorted((self._directory / DAY_DIR).iterdir(), reverse=True)
-        new_day_dir = output_dir / DAY_DIR
-        others = [day for day in newest_first if not (new_day_dir / day.name).exists()]
-        return others[: KEPT_BUILDS - 1]
-
-    def _previous_statics(self, output_dir: Path, last_used: str) -> list[Path]:
-        """static 이 바뀌었으면 직전 빌드의 것을, 그대로면 그 전에 쓰던 것을 고른다."""
-        if not (output_dir / last_used).exists():
-            return [self._directory / last_used]
-        versions = self._directory.glob(STATIC_VERSIONS)
-        return [version for version in versions if version.name != last_used]
 
 
 def add_module_preloads(html: str, static_dir: Path) -> str:
@@ -193,16 +142,6 @@ def rewrite_index_page(html: str, static_path: str, site_url: str) -> str:
     """static/ 참조를 이번 버전 폴더로, 적혀 있는 사이트 주소를 배포 주소로 바꾼다."""
     versioned = STATIC_REFERENCE.sub(f"{static_path}/", html)
     return versioned.replace(WRITTEN_SITE_URL, f"{site_url.rstrip('/')}/")
-
-
-def without_notices(document: dict, notice_ids: Collection[str]) -> dict:
-    """목록에서 해당 공고를 뺀 자료. 보호소처럼 id 가 없는 항목은 그대로 둔다."""
-    return {
-        name: [item for item in value if item.get("id") not in notice_ids]
-        if isinstance(value, list)
-        else value
-        for name, value in document.items()
-    }
 
 
 def hash_directory(directory: Path) -> str:
@@ -237,7 +176,8 @@ def _to_json(value: object) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def _copy_directory(source: Path, target: Path) -> None:
+def copy_directory(source: Path, target: Path) -> None:
+    """숨김 파일을 빼고 폴더를 복사한다."""
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(HIDDEN_FILES))
 
 

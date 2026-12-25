@@ -12,12 +12,13 @@ from pathlib import Path
 import pytest
 
 from pipeline import run
+from pipeline.build_cache import BuildCache
 from pipeline.checks import CheckCriteria, SiteCheckError
 from pipeline.photos import PhotoReport
 from pipeline.public_api import KST, Snapshot
 from pipeline.sample import SampleFactory, SamplePhotos, create_snapshot
 from pipeline.settings import MAP_DIRECTORY
-from pipeline.site_builder import BuildCache, SiteBuilder
+from pipeline.site_builder import SiteBuilder
 
 COLLECTED_AT = datetime.now(KST)
 # 사진을 그리는 시간을 아끼려고 사진 없는 공고만 쓴다
@@ -41,6 +42,7 @@ class FakePhotoCache(SamplePhotos):
         return PhotoReport(
             processed_notices=len(rows),
             postponed_notices=7,
+            missing_photos=5,
             failed_photos=3,
             blurred_faces=2,
         )
@@ -67,7 +69,7 @@ def workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (static_dir / "main.js").touch()
     (tmp_path / "site" / "index.html").write_text('<script src="static/main.js">')
     fakes = {
-        "find_human_faces": lambda photo: [],
+        "check_models": lambda: None,
         "PublicDataClient": FakeClient,
         "PhotoCache": FakePhotoCache,
         "judge_all": lambda rows: {sample.id: sample.screening for sample in SAMPLES},
@@ -96,7 +98,7 @@ def test_main_builds_the_site_and_leaves_a_record(workspace, capsys):
     assert len(read_core(workspace)["notices"]) == SHOWN_SAMPLE_COUNT
     summary = (workspace / "summary.md").read_text("utf-8")
     assert summary in capsys.readouterr().out
-    for line in ("| 표시 | 60 |", "| 검수 제외 | 2 |", "| 받지 못한 사진 | 3 |"):
+    for line in ("| 표시 | 60 |", "| 검수 제외 | 2 |", "| 처리하지 못한 사진 | 3 |"):
         assert line in summary
     for step in ("수집", "검수", "지오코딩", "사진", "빌드", "점검"):
         assert f"| {step} |" in summary
@@ -114,11 +116,21 @@ def test_rejected_build_does_not_become_the_next_baseline(workspace, monkeypatch
     assert summary.count("| 표시 | 30 |") == 2
 
 
+def test_checked_drop_is_published_and_becomes_the_baseline(workspace, monkeypatch):
+    run.main()
+    monkeypatch.setattr(FakeClient, "collected", SAMPLES[: SHOWN_SAMPLE_COUNT // 2])
+    monkeypatch.setenv("ALLOW_NOTICE_DROP", "true")
+    run.main()
+    assert len(read_core(workspace)["notices"]) == SHOWN_SAMPLE_COUNT // 2
+    monkeypatch.delenv("ALLOW_NOTICE_DROP")
+    run.main()
+
+
 def test_nothing_is_published_when_faces_cannot_be_hidden(workspace, monkeypatch):
-    def fail_to_load(photo: object) -> None:
+    def fail_to_load() -> None:
         raise OSError("모델 파일 없음")
 
-    monkeypatch.setattr(run, "find_human_faces", fail_to_load)
+    monkeypatch.setattr(run, "check_models", fail_to_load)
     with pytest.raises(OSError, match="모델 파일 없음"):
         run.main()
     assert not (workspace / "dist").exists()
@@ -146,7 +158,7 @@ def test_geocoding_sees_only_the_screened_place(workspace, monkeypatch):
 def test_requested_notices_are_hidden(workspace):
     by_number, by_id = SAMPLES[0], SAMPLES[1]
     (workspace / "hidden_notices.txt").write_text(
-        f"# 보호소 요청\n{by_number.row['noticeNo']}\n\n{by_id.id}  # 소유자 요청\n",
+        f"# 안내문\n{by_number.row['noticeNo']}\n\n{by_id.id}  # 메모\n",
         encoding="utf-8",
     )
     run.main()
@@ -166,8 +178,23 @@ def test_requested_notice_disappears_from_previous_builds_too(workspace, monkeyp
     monkeypatch.setattr(FakeClient, "collected_at", COLLECTED_AT)
     run.main()
     data_files = list((workspace / "dist" / "day").rglob("*.json"))
-    assert len(data_files) == 4
+    assert len(data_files) == 6
     assert all(hidden_id not in path.read_text("utf-8") for path in data_files)
+
+
+def test_photos_of_a_notice_already_gone_are_deleted_on_request(workspace, monkeypatch):
+    """보호소가 공식 공고를 먼저 내리면 수집한 목록에는 그 공고가 없다."""
+    forgotten_ids = set()
+    monkeypatch.setattr(
+        FakePhotoCache, "forget", lambda self, ids: forgotten_ids.update(ids)
+    )
+    gone_id = "900000000000000"
+    (workspace / "hidden_notices.txt").write_text(gone_id, encoding="utf-8")
+    run.main()
+    assert forgotten_ids == {gone_id}
+    summary = (workspace / "summary.md").read_text("utf-8")
+    assert f"| 수집 | {len(SAMPLES)} |" in summary
+    assert "| 요청에 따른 숨김 | 1 |" in summary
 
 
 def test_hidden_notices_are_not_reported_as_unlocated(workspace):

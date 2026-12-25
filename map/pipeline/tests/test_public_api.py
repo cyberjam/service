@@ -4,13 +4,16 @@ import json
 import threading
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 import requests
 
+from pipeline.api_rows import COMMON_FIELDS
 from pipeline.public_api import (
     API_BASE_URL,
     API_RETRY_WAITS_SECONDS,
@@ -26,7 +29,6 @@ from pipeline.public_api import (
 
 DECODED_KEY = "fake+api/key=="
 ENCODED_KEY = "fake%2Bapi%2Fkey%3D%3D"
-PHOTO_URL = "http://example.com/photo.jpg"
 UNREGISTERED_KEY_RESPONSE = """<OpenAPI_ServiceResponse><cmmMsgHeader>
 <errMsg>SERVICE ERROR</errMsg>
 <returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg>
@@ -39,7 +41,6 @@ class FakeResponse:
 
     status_code: int = 200
     text: str = ""
-    content: bytes = b""
 
     def json(self) -> dict:
         return json.loads(self.text)
@@ -96,7 +97,8 @@ def waits(monkeypatch) -> list[float]:
 
 
 def make_notices(count: int) -> list[dict]:
-    return [{"desertionNo": f"{number:015}"} for number in range(count)]
+    fields = dict.fromkeys(COMMON_FIELDS, "예시")
+    return [{**fields, "desertionNo": f"{number:015}"} for number in range(count)]
 
 
 def make_shelter(number: int = 1, **changes) -> dict:
@@ -162,6 +164,7 @@ def test_removes_rows_repeated_across_pages():
         ({}, []),
         ({"item": {"desertionNo": "1"}}, [{"desertionNo": "1"}]),
         ({"item": [{"desertionNo": "1"}]}, [{"desertionNo": "1"}]),
+        ({"item": [{"desertionNo": 1, "weight": None}]}, [{"desertionNo": "1"}]),
     ],
 )
 def test_reads_rows_in_every_shape_the_api_returns(items, expected):
@@ -253,10 +256,51 @@ def test_fails_when_too_few_notices_arrive(received_count):
         fetch(FakeApi(make_notices(received_count), [], total_count=100))
 
 
+@pytest.mark.parametrize("vanished_field", ["popfile1", "careTel", "noticeEdt"])
+def test_fails_when_a_field_disappears_from_most_notices(vanished_field):
+    notices = make_notices(10)
+    for notice in notices[:2]:
+        del notice[vanished_field]
+
+    with pytest.raises(PublicDataError, match=f"대부분에 {vanished_field} 값이"):
+        fetch(FakeApi(notices, []))
+
+
+def test_drops_only_the_notice_without_a_required_value(caplog):
+    notices = make_notices(20)
+    del notices[0]["noticeEdt"]
+    del notices[1]["careTel"]
+
+    snapshot = fetch(FakeApi(notices, []))
+
+    assert snapshot.rows == notices[1:]
+    assert f"{notices[0]['desertionNo']} 공고를 제외합니다" in caplog.text
+    assert "noticeEdt" in caplog.text
+
+
 def test_allows_a_few_missing_notices():
     snapshot = fetch(FakeApi(make_notices(98), [], total_count=100))
 
     assert len(snapshot.rows) == 98
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        {"items": {"item": [{"careNm": "번호 없는 보호소"}]}, "totalCount": 1},
+        {"items": "", "totalCount": None},
+    ],
+)
+def test_continues_without_shelters_when_their_format_changes(page):
+    api = FakeApi(make_notices(1), [])
+    changed_page = FakeResponse(text=json.dumps({"response": {"body": page}}))
+
+    snapshot = fetch(
+        lambda url, params: changed_page if "shelterInfo" in url else api(url, params)
+    )
+
+    assert snapshot.rows == make_notices(1)
+    assert snapshot.shelters == []
 
 
 def test_continues_without_shelters_when_the_shelter_api_fails(caplog):
@@ -307,23 +351,59 @@ def test_session_introduces_only_the_service_and_its_repository():
     )
 
 
-def test_downloads_the_original_photo():
-    session = FakeSession(lambda url, params: FakeResponse(content=b"photo"))
+class PhotoServer(BaseHTTPRequestHandler):
+    """경로에 적힌 상황대로 응답하는 사진 서버."""
 
-    assert PhotoDownloader(session)(PHOTO_URL) == b"photo"
+    PHOTO = b"photo"
+
+    def do_GET(self) -> None:
+        if self.path not in ("/photo.jpg", "/slow.jpg"):
+            self.send_error(int(self.path.strip("/")))
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Length", str(len(self.PHOTO)))
+        self.end_headers()
+        for number in range(len(self.PHOTO)):
+            if self.path == "/slow.jpg":
+                threading.Event().wait(0.05)
+            self.wfile.write(self.PHOTO[number : number + 1])
+
+    def log_message(self, *arguments) -> None:
+        """테스트 출력에 접속 기록을 남기지 않는다."""
 
 
-def test_deleted_photo_is_not_an_error():
-    session = FakeSession(lambda url, params: FakeResponse(status_code=404))
+@pytest.fixture
+def photo_server() -> Iterator[str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), PhotoServer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}"
+    server.shutdown()
+    server.server_close()
 
-    assert PhotoDownloader(session)(PHOTO_URL) is None
 
+class TestPhotoDownloader:
+    def test_downloads_the_original(self, photo_server):
+        download = PhotoDownloader(requests.Session())
 
-@pytest.mark.parametrize(
-    "failure", [FakeResponse(status_code=500), requests.ConnectionError("연결 끊김")]
-)
-def test_photo_download_failure_is_reported(failure):
-    session = FakeSession(fail_first([failure], FakeApi([], [])))
+        assert download(f"{photo_server}/photo.jpg") == PhotoServer.PHOTO
+        assert download(f"{photo_server}/slow.jpg") == PhotoServer.PHOTO
 
-    with pytest.raises(PublicDataError, match="사진"):
-        PhotoDownloader(session)(PHOTO_URL)
+    def test_missing_original_is_not_an_error(self, photo_server):
+        assert PhotoDownloader(requests.Session())(f"{photo_server}/404") is None
+
+    def test_failure_is_reported(self, photo_server):
+        session = requests.Session()
+        session.mount("http://disconnected", DisconnectedAdapter())
+        download = PhotoDownloader(session)
+
+        with pytest.raises(PublicDataError, match="HTTP 500"):
+            download(f"{photo_server}/500")
+        with pytest.raises(PublicDataError, match="사진 연결 실패"):
+            download("http://disconnected/photo.jpg")
+
+    def test_slow_transfer_is_cut_off(self, photo_server):
+        """조금씩이라도 계속 보내면 연결 제한 시간에는 걸리지 않는다."""
+        download = PhotoDownloader(requests.Session(), max_seconds=0.1)
+
+        with pytest.raises(PublicDataError, match="사진 전송이 0.1초를"):
+            download(f"{photo_server}/slow.jpg")

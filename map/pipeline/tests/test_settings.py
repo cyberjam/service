@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.settings import MissingApiKeyError, Settings
+from pipeline.settings import Settings, SettingsError
 
 API_KEY = "fake+api/key=="
 
@@ -30,6 +30,7 @@ def test_reads_every_variable():
             "GOATCOUNTER_CODE": "example",
             "CONTACT_URL": "https://example.com/contact",
             "SITE_URL": "https://example.com/",
+            "ALLOW_NOTICE_DROP": "true",
         }
     )
 
@@ -42,6 +43,7 @@ def test_reads_every_variable():
         goatcounter_code="example",
         contact_url="https://example.com/contact",
         site_url="https://example.com/",
+        allow_notice_drop=True,
     )
 
 
@@ -57,8 +59,21 @@ def test_blank_variables_fall_back_to_defaults():
     "environ", [{}, {"DATA_GO_KR_KEY": ""}, {"DATA_GO_KR_KEY": " "}]
 )
 def test_missing_api_key_error_tells_where_to_register(environ):
-    with pytest.raises(MissingApiKeyError, match="Settings > Secrets and variables"):
+    with pytest.raises(SettingsError, match="Settings > Secrets and variables"):
         Settings.from_env(environ)
+
+
+def test_unchecked_option_keeps_the_notice_drop_check():
+    settings = Settings.from_env(
+        {"DATA_GO_KR_KEY": API_KEY, "ALLOW_NOTICE_DROP": "false"}
+    )
+
+    assert not settings.allow_notice_drop
+
+
+def test_wrong_number_error_tells_which_variable_to_fix():
+    with pytest.raises(SettingsError, match="WINDOW_DAYS 에는 숫자만"):
+        Settings.from_env({"DATA_GO_KR_KEY": API_KEY, "WINDOW_DAYS": "30일"})
 
 
 def test_repr_hides_the_api_key():

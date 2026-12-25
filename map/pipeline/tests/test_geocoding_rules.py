@@ -12,7 +12,7 @@ from pipeline.geocoding.locate import locate
 from pipeline.geocoding.location import Level
 from pipeline.geocoding.place import read_place
 from pipeline.geocoding.points import COORDINATE_SCALE
-from pipeline.geocoding.reference import Reference
+from pipeline.geocoding.reference import UNKNOWN_TOWN, Reference
 
 DALBIT, BYEOLBIT, NARAE, MULGYEOL = 99111, 99113, 99200, 99300
 DAEJEON_JUNG, ULSAN_JUNG = 99400, 99500
@@ -60,12 +60,15 @@ ADDRESSES = {
     ],
     (DALBIT, "은하로30번길"): [(127.03, 37.052, 5)],
     (DALBIT, "등대로"): [(127.06, 37.02, 1), (127.062, 37.02, 9)],
+    (DALBIT, "너른로"): [(127.02, 37.02, 7), (127.06, 37.02, 7)],
 }
 LOTS = {
     (NARAE, "솔잎리"): [
         (127.72, 37.03, 123),
         (127.7202, 37.03, 123),
         (127.73, 37.04, 200),
+        (127.72, 37.03, 300),
+        (127.77, 37.03, 300),
     ]
 }
 VILLAGES = {
@@ -73,11 +76,18 @@ VILLAGES = {
     (NARAE, "돌담리"): [(127.62, 37.02, NARAE_TOWN), (127.78, 37.08, SKY)],
     (NARAE, "하늘면"): [(127.74, 37.06, SKY)],
     (DALBIT, "연리"): [(127.08, 37.08, DAWN_1)],
+    # 새벽2동의 서쪽 경계(127.1)에서 0.3km, 1km 떨어진 마을
+    (DALBIT, "솔밭마을"): [(127.0966, 37.03, UNKNOWN_TOWN)],
+    (DALBIT, "갈대마을"): [(127.0887, 37.03, UNKNOWN_TOWN)],
 }
 FACILITIES = {
     (DALBIT, "달맞이공원"): [(127.04, 37.06)],
     (DALBIT, "목련아파트"): [(127.05, 37.16)],
     (DALBIT, "별똥별휴게소식당"): [(127.15, 37.05)],
+    (DALBIT, "초록식당본점"): [(127.15, 37.05)],
+    # 새벽2동의 서쪽 경계에서 0.5km, 2km 떨어진 시설
+    (DALBIT, "버들공원"): [(127.0944, 37.05)],
+    (DALBIT, "느티공원"): [(127.0775, 37.05)],
     (DALBIT, "노을고등학교"): [(127.06, 37.17)],
     (DALBIT, "한솔중학교"): [(127.06, 37.18)],
     (DALBIT, "한빛마트본점"): [(127.02, 37.02), (127.15, 37.08)],
@@ -157,6 +167,7 @@ DALBIT_GU, HAESOL, NARAE_GUN = "경기도 해솔시 달빛구", "경기도 해�
         (DALBIT_GU, "달맞이공원 화장실 옆", Level.FACILITY, "달맞이공원"),
         (DALBIT_GU, "노을동 목련 아파트앞", Level.FACILITY, "목련아파트"),
         (DALBIT_GU, "노을고 정문", Level.FACILITY, "노을고등학교"),
+        (DALBIT_GU, "새벽2동 버들공원", Level.FACILITY, "버들공원"),
         (DALBIT_GU, "한솔중 후문", Level.FACILITY, "한솔중학교"),
         ("대전광역시 중구", "대전역 광장", Level.FACILITY, "대전역"),
         # 이름을 줄여 적은 시설과 청사
@@ -167,6 +178,7 @@ DALBIT_GU, HAESOL, NARAE_GUN = "경기도 해솔시 달빛구", "경기도 해�
         (NARAE_GUN, "솔잎리 논길", Level.VILLAGE, "솔잎리"),
         (DALBIT_GU, "연리 비닐하우스", Level.VILLAGE, "연리"),
         (NARAE_GUN, "솔잎파출소", Level.VILLAGE, "솔잎리"),
+        (DALBIT_GU, "새벽2동 솔밭마을", Level.VILLAGE, "솔밭마을"),
         # 읍면동
         (DALBIT_GU, "새벽2동 골목", Level.TOWN, "새벽2동"),
         (DALBIT_GU, "새벽동 골목", Level.TOWN, "새벽동"),
@@ -191,9 +203,14 @@ def test_finds_most_precise_level(reference, organization, written, level, label
         (NARAE_GUN, "솔숲로", Level.DISTRICT, "나래군"),
         (DALBIT_GU, "한빛마트본점", Level.DISTRICT, "달빛구"),
         (NARAE_GUN, "돌담리", Level.DISTRICT, "나래군"),
+        (NARAE_GUN, "솔잎리 300", Level.VILLAGE, "솔잎리"),
         # 적혀 있는 읍면동에서 멀리 떨어진 시설과 도로는 이름만 같은 다른 곳이다
         (DALBIT_GU, "새벽2동 목련아파트", Level.TOWN, "새벽2동"),
         (DALBIT_GU, "노을동 등대로 9", Level.TOWN, "노을동"),
+        (DALBIT_GU, "새벽2동 느티공원", Level.TOWN, "새벽2동"),
+        (DALBIT_GU, "새벽2동 갈대마을", Level.TOWN, "새벽2동"),
+        # 짧은 말은 앞부분만 같은 다른 시설일 수 있다
+        (DALBIT_GU, "초록 식당", Level.DISTRICT, "달빛구"),
         # '중'이 들어 있다고 모두 중학교는 아니다
         (DALBIT_GU, "한솔중안길 옆", Level.DISTRICT, "달빛구"),
         # 괄호 안에 발견 위치가 따로 있으면 청사는 인계한 곳이다
@@ -228,6 +245,30 @@ def test_road_segment_is_chosen_by_written_town(reference):
 )
 def test_radius_grows_with_number_gap(reference, written, radius_km):
     assert locate(reference, DALBIT_GU, written).radius_km == radius_km
+
+
+@pytest.mark.parametrize(
+    ("organization", "written", "radius_km"),
+    [
+        (DALBIT_GU, "달맞이공원", 0.2),
+        (DALBIT_GU, "구청 당직실", 0.3),
+        (NARAE_GUN, "솔잎리 123", 0.3),
+        (NARAE_GUN, "솔잎리 논길", 1.0),
+        # 마을 이름을 짐작했으면 오차를 더 크게 본다
+        (NARAE_GUN, "솔잎파출소", 1.5),
+    ],
+)
+def test_radius_depends_on_how_the_place_was_found(
+    reference, organization, written, radius_km
+):
+    assert locate(reference, organization, written).radius_km == radius_km
+
+
+def test_scattered_buildings_are_not_averaged(reference):
+    """번호가 같은 건물이 멀리 떨어져 있으면 가운데가 아니라 그중 하나를 쓴다."""
+    location = locate(reference, DALBIT_GU, "너른로 7")
+
+    assert location.position == (127.02, 37.02)
 
 
 def test_town_center_is_village_of_same_name(reference):

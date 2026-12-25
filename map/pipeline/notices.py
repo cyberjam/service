@@ -4,6 +4,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
+from .api_rows import NoticeRow, ShelterRow
 from .geocoding.location import Location
 from .public_api import Snapshot
 from .screening.result import Screening
@@ -12,8 +13,9 @@ from .screening.text import has_content, one_line
 COLLECTED_AT_FORMAT = "%Y-%m-%d %H:%M"
 
 PROTECTED_STATE = "보호중"
+RETURNED_STATE = "종료(반환)"
 OUTCOMES = {
-    "종료(반환)": "returned",
+    RETURNED_STATE: "returned",
     "종료(입양)": "adopted",
     "종료(기증)": "donated",
     "종료(방사)": "released",
@@ -79,7 +81,7 @@ class Age:
 class PlacedNotice:
     """지도 위 위치와 보호소 순번이 정해진 공고."""
 
-    row: dict
+    row: NoticeRow
     location: Location
     shelter_index: int
 
@@ -99,13 +101,13 @@ class NoticeCounts:
 class ShelterTable:
     """공고에 적힌 보호소를 중복 없이 모으고 순번을 매긴다."""
 
-    def __init__(self, rows: Sequence[dict]) -> None:
+    def __init__(self, rows: Sequence[NoticeRow]) -> None:
         # 같은 보호소의 주소 표기가 여러 가지면 먼저 나온 공고를 따른다
         first_rows = {_shelter_key(row): row for row in reversed(rows)}
         self._indexes = {key: index for index, key in enumerate(first_rows)}
         self.records = [_to_shelter_record(row) for row in first_rows.values()]
 
-    def index_of(self, row: dict) -> int:
+    def index_of(self, row: NoticeRow) -> int:
         """공고를 올린 보호소의 순번."""
         return self._indexes[_shelter_key(row)]
 
@@ -127,7 +129,7 @@ class NoticeCatalog:
         rows = snapshot.rows
         protected = [row for row in rows if row["processState"] == PROTECTED_STATE]
         accepted = [row for row in protected if not self._screening_of(row).is_excluded]
-        closed = [row for row in rows if row["processState"] in OUTCOMES]
+        closed = [row for row in rows if self._was_lost(row)]
         self.shown_rows = [row for row in accepted if self._has_location(row)]
         self._closed_rows = [row for row in closed if self._has_location(row)]
         self._shelters = ShelterTable(self.shown_rows + self._closed_rows)
@@ -162,13 +164,24 @@ class NoticeCatalog:
             "officialShelters": to_official_shelters(self._snapshot.shelters),
         }
 
-    def _screening_of(self, row: dict) -> Screening:
+    def _screening_of(self, row: NoticeRow) -> Screening:
         return self._screenings[row["desertionNo"]]
 
-    def _has_location(self, row: dict) -> bool:
+    def _was_lost(self, row: NoticeRow) -> bool:
+        """보호가 끝난 실종 동물인지 확인한다.
+
+        소유자가 포기한 동물은 실종 동물이 아니고, 적힌 장소가 소유자의 집일 수 있어
+        뺀다. 소유자가 찾아간 동물은 소유자가 확인돼 검수에서 제외됐더라도 남긴다.
+        """
+        state = row["processState"]
+        if state == RETURNED_STATE:
+            return True
+        return state in OUTCOMES and not self._screening_of(row).is_excluded
+
+    def _has_location(self, row: NoticeRow) -> bool:
         return row["desertionNo"] in self._locations
 
-    def _place(self, row: dict) -> PlacedNotice:
+    def _place(self, row: NoticeRow) -> PlacedNotice:
         location = self._locations[row["desertionNo"]]
         return PlacedNotice(row, location, self._shelters.index_of(row))
 
@@ -216,7 +229,7 @@ def to_closed_record(notice: PlacedNotice) -> dict:
     return {**_common_fields(notice), "outcome": outcome}
 
 
-def to_official_shelters(rows: Iterable[dict]) -> list[dict]:
+def to_official_shelters(rows: Iterable[ShelterRow]) -> list[dict]:
     """국가동물보호정보시스템의 보호소 목록. 같은 보호소는 한 번만 넣는다."""
     contacts = dict.fromkeys(
         (_text(row, "orgNm"), _text(row, "careNm"), _text(row, "careTel"))
@@ -228,7 +241,7 @@ def to_official_shelters(rows: Iterable[dict]) -> list[dict]:
     ]
 
 
-def clean_breed_name(row: dict) -> str:
+def clean_breed_name(row: NoticeRow) -> str:
     """품종이 '기타'로 분류된 공고는 보호소가 직접 적은 이름을 쓴다."""
     breed = _text(row, "kindNm")
     if breed not in UNSPECIFIED_BREEDS:
@@ -253,7 +266,7 @@ def parse_weight(text: str) -> float | None:
     return weight if 0 < weight < MAX_WEIGHT_KG else None
 
 
-def read_age(row: dict) -> Age:
+def read_age(row: NoticeRow) -> Age:
     """'60일 미만' 표기가 체중이나 특이사항과 모순되면 나이를 모르는 것으로 본다."""
     written_age = WRITTEN_AGE.match(_text(row, "age"))
     if written_age is None:
@@ -264,7 +277,7 @@ def read_age(row: dict) -> Age:
     return Age(int(written_age["birth_year"]), is_newborn)
 
 
-def _looks_older_than_newborn(row: dict) -> bool:
+def _looks_older_than_newborn(row: NoticeRow) -> bool:
     limit = NEWBORN_WEIGHT_LIMITS_KG.get(_species(row), OTHER_NEWBORN_WEIGHT_LIMIT_KG)
     weight = parse_weight(_text(row, "weight")) or 0
     return weight >= limit or bool(OLDER_THAN_NEWBORN.search(_text(row, "specialMark")))
@@ -303,15 +316,15 @@ def _common_fields(notice: PlacedNotice) -> dict:
     }
 
 
-def _species(row: dict) -> str:
+def _species(row: NoticeRow) -> str:
     return SPECIES.get(_text(row, "upKindNm"), OTHER_SPECIES)
 
 
-def _shelter_key(row: dict) -> tuple[str, str]:
+def _shelter_key(row: NoticeRow) -> tuple[str, str]:
     return _text(row, "careNm"), _text(row, "careTel")
 
 
-def _to_shelter_record(row: dict) -> dict:
+def _to_shelter_record(row: NoticeRow) -> dict:
     return {
         "name": _text(row, "careNm"),
         "tel": _text(row, "careTel"),
@@ -319,6 +332,6 @@ def _to_shelter_record(row: dict) -> dict:
     }
 
 
-def _text(row: dict, field: str) -> str:
+def _text(row: NoticeRow, field: str) -> str:
     """값이 없으면 빈 문자열. 연속된 공백은 한 칸으로 줄인다."""
     return one_line(row.get(field))

@@ -269,9 +269,9 @@ def test_official_shelters_are_listed_once():
 
 
 def make_catalog() -> NoticeCatalog:
-    """보호 중 4건(표시 2, 제외 1, 위치 불명 1)과 종료 2건(위치 불명 1)."""
+    """보호 중 4건(표시 2, 제외 1, 위치 불명 1)과 종료 3건(제외 2, 위치 불명 1)."""
     states = {"1": "보호중", "2": "보호중", "3": "보호중", "4": "보호중"}
-    states |= {"5": "종료(반환)", "6": "종료(입양)"}
+    states |= {"5": "종료(반환)", "6": "종료(입양)", "7": "종료(기증)"}
     snapshot = Snapshot(
         collected_at=datetime(2026, 12, 25, 8, 36, tzinfo=KST),
         first_day="20261125",
@@ -283,9 +283,9 @@ def make_catalog() -> NoticeCatalog:
         shelters=[],
     )
     screenings = {notice_id: SCREENING for notice_id in states}
-    screenings["3"] = replace(SCREENING, is_excluded=True)
-    screenings["5"] = replace(SCREENING, is_excluded=True)
-    locations = {notice_id: LOCATION for notice_id in ("1", "2", "3", "5")}
+    for excluded_id in ("3", "5", "7"):
+        screenings[excluded_id] = replace(SCREENING, is_excluded=True)
+    locations = {notice_id: LOCATION for notice_id in ("1", "2", "3", "5", "7")}
     return NoticeCatalog(snapshot, screenings, locations)
 
 
@@ -298,15 +298,15 @@ def test_catalog_shows_only_accepted_and_located_notices():
         "collectedAt": "2026-12-25 08:36",
         "firstDay": "20261125",
         "lastDay": "20261225",
-        "totalCount": 6,
+        "totalCount": 7,
         "protectedCount": 4,
         "excludedCount": 1,
         "shownCount": 2,
     }
 
 
-def test_catalog_keeps_closed_notices_regardless_of_screening():
-    """검수는 표시할 공고를 고르는 것이라 종료 공고에는 적용하지 않는다."""
+def test_excluded_notice_stays_in_the_closed_list_only_if_returned():
+    """소유자가 포기해 입양되거나 기증된 동물은 실종 동물이 아니다."""
     catalog = make_catalog()
     assert [notice["id"] for notice in catalog.to_more()["closed"]] == ["5"]
     assert catalog.counts.closed == 1

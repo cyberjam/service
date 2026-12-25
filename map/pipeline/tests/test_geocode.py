@@ -101,8 +101,8 @@ class TestGeocode:
         assert "1 공고를 제외합니다" in caplog.text
 
     def test_missing_fields(self, caplog):
-        assert geocode([{}, {"desertionNo": "1"}]) == {}
-        assert caplog.text.count("제외합니다") == 2
+        assert geocode([{"desertionNo": "1"}]) == {}
+        assert "1 공고를 제외합니다" in caplog.text
 
 
 @pytest.mark.usefixtures("loaded_reference")

@@ -10,12 +10,14 @@ from collections.abc import Callable, Collection
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from functools import partial
+from itertools import batched
 from pathlib import Path
 from statistics import fmean
 from typing import Self
 
 from PIL import Image, ImageOps
 
+from .api_rows import NoticeRow
 from .faces import blur_people
 from .public_api import MAX_CONCURRENT_PHOTOS, PublicDataError, download_photo, retry
 
@@ -30,6 +32,7 @@ RECORDS_FILE = "photos.json"
 
 MAX_PHOTOS_PER_NOTICE = 8
 PHOTO_RETRY_WAITS_SECONDS = (1.5, 3)
+NOTICES_PER_SAVE = 100
 
 # 얼굴 검출에 충분하면서 메모리를 아끼는 크기
 WORKING_SIZE = (1280, 1280)
@@ -58,6 +61,15 @@ class CardFormat:
 FIRST_CARD_FORMAT = CardFormat(long_side=720, quality=68)
 OTHER_CARD_FORMAT = CardFormat(long_side=640, quality=62)
 CARD_FORMATS = (FIRST_CARD_FORMAT,) + (OTHER_CARD_FORMAT,) * (MAX_PHOTOS_PER_NOTICE - 1)
+
+
+def photo_paths(notice_id: str, photo_count: int) -> list[str]:
+    """출력 폴더 안의 핀 사진과 카드 사진. 화면의 notice.js 가 같은 규칙으로 요청한다."""
+    if photo_count == 0:
+        return []
+    numbers = range(1, photo_count + 1)
+    cards = [f"{CARD_FOLDER}/{notice_id}-{number}.webp" for number in numbers]
+    return [f"{PIN_FOLDER}/{notice_id}.webp", *cards]
 
 
 def decode_photo(content: bytes) -> Image.Image:
@@ -118,7 +130,7 @@ class NoticeSource:
     urls: list[str]
 
     @classmethod
-    def from_row(cls, row: dict) -> Self:
+    def from_row(cls, row: NoticeRow) -> Self:
         """API 원본 행에서 비어 있지 않은 사진 주소를 모은다."""
         fields = [f"popfile{number}" for number in range(1, MAX_PHOTOS_PER_NOTICE + 1)]
         return cls(
@@ -182,28 +194,30 @@ def write_records(path: Path, records: dict[str, PhotoRecord]) -> None:
 
 @dataclass(frozen=True)
 class Downloads:
-    """공고 하나의 원본을 받은 결과. 삭제된 원본(404)은 실패로 세지 않는다."""
+    """공고 하나의 원본을 받은 결과. 원본이 없는 사진(404)은 실패와 따로 센다."""
 
     photos: list[Image.Image]
+    missing_count: int
     failed_count: int
 
 
 @dataclass(frozen=True)
 class ProcessedNotice:
-    """공고 하나의 사진을 저장한 결과."""
+    """공고 하나의 사진을 저장한 결과. 받지 못했거나 얼굴을 확인하지 못하면 실패다."""
 
     source: NoticeSource
     sizes: list[tuple[int, int]]
+    missing_photos: int
     failed_photos: int
     blurred_faces: int
 
     @property
     def received_nothing(self) -> bool:
-        """서버 오류로 한 장도 받지 못했는지 확인한다."""
-        return self.failed_photos > 0 and not self.sizes
+        """한 장도 받지 못했는지 확인한다. 서버 장애일 때도 404 가 올 수 있다."""
+        return bool(self.source.urls) and not self.sizes
 
     def to_record(self, used_at: float) -> PhotoRecord:
-        """받지 못한 사진이 있으면 다음 실행에서 다시 받도록 미완료로 남긴다."""
+        """실패한 사진이 있으면 다음 실행에서 다시 받도록 미완료로 남긴다."""
         return PhotoRecord(
             urls=self.source.urls,
             sizes=self.sizes,
@@ -219,6 +233,7 @@ class PhotoReport:
 
     processed_notices: int
     postponed_notices: int
+    missing_photos: int
     failed_photos: int
     blurred_faces: int
 
@@ -240,6 +255,7 @@ class PhotoCache:
         download: Download = download_photo,
         blur: Blur = blur_people,
     ) -> None:
+        self._directory = directory
         self._folders = (directory / PIN_FOLDER, directory / CARD_FOLDER)
         self._records_path = directory / RECORDS_FILE
         self._download = download
@@ -248,20 +264,24 @@ class PhotoCache:
             folder.mkdir(parents=True, exist_ok=True)
         self._records = self._load_intact_records()
 
-    def sync(self, rows: list[dict], budget_seconds: float) -> PhotoReport:
+    def sync(self, rows: list[NoticeRow], budget_seconds: float) -> PhotoReport:
         """캐시를 공고 목록에 맞춘다. 시간이 다 되면 나머지는 다음 실행으로 이월한다."""
         sources = [NoticeSource.from_row(row) for row in rows]
         outdated = [source for source in sources if not self._is_current(source)]
         process = partial(self._process, deadline=time.monotonic() + budget_seconds)
+        processed: list[ProcessedNotice] = []
         with ThreadPoolExecutor(MAX_CONCURRENT_PHOTOS) as executor:
-            results = list(executor.map(process, outdated))
-        processed = [result for result in results if result is not None]
-        self._update_records(sources, processed)
+            results = executor.map(process, outdated)
+            for batch in batched(results, NOTICES_PER_SAVE):
+                finished = [result for result in batch if result is not None]
+                self._record(finished)
+                processed += finished
+        self._drop_unused_records(sources)
         self._delete_unrecorded_photos()
-        write_records(self._records_path, self._records)
         return PhotoReport(
             processed_notices=len(processed),
-            postponed_notices=len(results) - len(processed),
+            postponed_notices=len(outdated) - len(processed),
+            missing_photos=sum(notice.missing_photos for notice in processed),
             failed_photos=sum(notice.failed_photos for notice in processed),
             blurred_faces=sum(notice.blurred_faces for notice in processed),
         )
@@ -303,10 +323,9 @@ class PhotoCache:
         downloads = self._download_all(source.urls, deadline)
         if downloads is None:
             return None
+        distinct_photos = without_near_duplicates(downloads.photos)
         # 작은 얼굴도 찾도록 카드 크기로 줄이기 전에 가린다.
-        blurred = [
-            self._blur(photo) for photo in without_near_duplicates(downloads.photos)
-        ]
+        blurred = self._blur_all(source.notice_id, distinct_photos)
         cards = [
             make_card(photo, card_format)
             for (photo, _), card_format in zip(blurred, CARD_FORMATS)
@@ -315,7 +334,8 @@ class PhotoCache:
         return ProcessedNotice(
             source=source,
             sizes=[card.size for card in cards],
-            failed_photos=downloads.failed_count,
+            missing_photos=downloads.missing_count,
+            failed_photos=downloads.failed_count + len(distinct_photos) - len(blurred),
             blurred_faces=sum(face_count for _, face_count in blurred),
         )
 
@@ -334,56 +354,65 @@ class PhotoCache:
                 logger.warning("사진을 받지 못했습니다. %s %s", url, error)
                 failed_count += 1
         photos = [photo for photo in received if photo is not None]
-        return Downloads(photos, failed_count)
+        return Downloads(photos, len(received) - len(photos), failed_count)
 
     def _fetch_photo(self, url: str) -> Image.Image | None:
         content = self._download(url)
         return None if content is None else decode_photo(content)
 
+    def _blur_all(
+        self, notice_id: str, photos: list[Image.Image]
+    ) -> list[tuple[Image.Image, int]]:
+        """얼굴을 가린 사진과 얼굴 수. 얼굴을 확인하지 못한 사진은 공개하지 않는다."""
+        blurred = []
+        for photo in photos:
+            try:
+                blurred.append(self._blur(photo))
+            # OpenCV 는 상황마다 다른 예외를 낸다. 사진 한 장 때문에 갱신을 멈추지 않는다.
+            except Exception as error:  # noqa: BLE001
+                message = "%s 공고의 사진을 뺍니다. 얼굴을 확인하지 못했습니다. %r"
+                logger.warning(message, notice_id, error)
+        return blurred
+
     def _write_photos(self, notice_id: str, cards: list[Image.Image]) -> None:
         if not cards:
             return
-        pin_path, *card_paths = self._photo_paths(notice_id, len(cards))
+        pin_path, *card_paths = self._stored_paths(notice_id, len(cards))
         make_pin(cards[0]).save(pin_path, quality=PIN_QUALITY)
         for card, card_path, card_format in zip(cards, card_paths, CARD_FORMATS):
             card.save(card_path, quality=card_format.quality)
 
-    def _photo_paths(self, notice_id: str, photo_count: int) -> list[Path]:
-        """핀 사진과 카드 사진의 경로를 차례로 돌려준다. 사진이 없으면 비어 있다."""
-        if photo_count == 0:
-            return []
-        pin_folder, card_folder = self._folders
-        card_numbers = range(1, photo_count + 1)
-        return [
-            pin_folder / f"{notice_id}.webp",
-            *(card_folder / f"{notice_id}-{number}.webp" for number in card_numbers),
-        ]
+    def _stored_paths(self, notice_id: str, photo_count: int) -> list[Path]:
+        return [self._directory / path for path in photo_paths(notice_id, photo_count)]
 
     def _recorded_paths(self, notice_id: str, record: PhotoRecord) -> list[Path]:
-        return self._photo_paths(notice_id, len(record.sizes))
+        return self._stored_paths(notice_id, len(record.sizes))
 
-    def _update_records(
-        self, sources: list[NoticeSource], processed: list[ProcessedNotice]
-    ) -> None:
-        """새 결과와 사용 시각을 기록하고, 보관 기간이 지난 기록을 버린다."""
+    def _record(self, processed: list[ProcessedNotice]) -> None:
+        """처리한 결과를 저장한다. 도중에 중단돼도 다음 실행에서 이어받게 한다."""
         now = time.time()
-        new_records = {
+        self._records |= {
             notice.source.notice_id: notice.to_record(now)
             for notice in processed
-            # 서버 오류로 한 장도 받지 못했으면 기존 사진을 그대로 쓴다.
+            # 기록하지 않으면 기존 사진을 그대로 쓰고, 다음 실행에서 다시 받는다.
             if not notice.received_nothing
         }
-        records = self._records | new_records
-        used_ids = records.keys() & {source.notice_id for source in sources}
+        write_records(self._records_path, self._records)
+
+    def _drop_unused_records(self, sources: list[NoticeSource]) -> None:
+        """목록에 있는 공고의 사용 시각을 갱신하고, 보관 기간이 지난 기록을 버린다."""
+        now = time.time()
+        used_ids = self._records.keys() & {source.notice_id for source in sources}
         used_records = {
-            notice_id: replace(records[notice_id], last_used_at=now)
+            notice_id: replace(self._records[notice_id], last_used_at=now)
             for notice_id in used_ids
         }
         self._records = {
             notice_id: record
-            for notice_id, record in (records | used_records).items()
+            for notice_id, record in (self._records | used_records).items()
             if now - record.last_used_at <= RETENTION_SECONDS
         }
+        write_records(self._records_path, self._records)
 
     def _delete_unrecorded_photos(self) -> None:
         """보관 기간이 지난 사진과, 원본 수가 줄어 남은 사진을 삭제한다."""

@@ -10,10 +10,10 @@ import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from PIL import Image
-
+from .api_rows import NoticeRow
+from .build_cache import BuildCache
 from .checks import CheckCriteria, SiteCheckError, verify_site
-from .faces import find_human_faces
+from .faces import check_models
 from .geocode import geocode
 from .hidden_notices import (
     HIDDEN_NOTICES_PATH,
@@ -26,12 +26,11 @@ from .photos import PhotoCache, PhotoReport
 from .public_api import PublicDataClient, PublicDataError, Snapshot
 from .rules import judge_all
 from .screening.result import Screening
-from .settings import MissingApiKeyError, Settings
-from .site_builder import BuildCache, BuildInfo, SiteBuilder
+from .settings import Settings, SettingsError
+from .site_builder import BuildInfo, SiteBuilder
 
 SUMMARY_VARIABLE = "GITHUB_STEP_SUMMARY"
-BLANK_PHOTO_SIZE = (64, 64)
-EXPECTED_ERRORS = (MissingApiKeyError, PublicDataError, SiteCheckError)
+EXPECTED_ERRORS = (SettingsError, PublicDataError, SiteCheckError)
 
 
 class StepTimer:
@@ -55,15 +54,15 @@ class StepTimer:
 def main() -> None:
     """수집부터 점검까지 실행하고 결과를 표로 남긴다."""
     settings = Settings.from_env()
-    ensure_faces_can_be_hidden()
+    # 얼굴을 가릴 수 없으면 사진을 한 장도 받기 전에 멈춘다.
+    check_models()
     photo_cache = PhotoCache(settings.cache_dir / "photos")
     build_cache = BuildCache(settings.cache_dir / "builds")
     timer = StepTimer()
 
     collected = timer.run("수집", collect, settings)
     hidden_ids = find_requested_ids(collected.rows, read_requests(HIDDEN_NOTICES_PATH))
-    for cache in (photo_cache, build_cache):
-        cache.forget(hidden_ids)
+    photo_cache.forget(hidden_ids)
     snapshot = exclude_notices(collected, hidden_ids)
     catalog = classify(snapshot, timer)
     photo_report = timer.run(
@@ -76,17 +75,12 @@ def main() -> None:
     try:
         timer.run("점검", check_and_keep, settings, build_cache)
     finally:
-        counts = describe_counts(catalog.counts, photo_report, len(hidden_ids))
+        counts = {
+            "수집": len(collected.rows),
+            "요청에 따른 숨김": len(hidden_ids),
+            **describe_counts(catalog.counts, photo_report),
+        }
         publish_summary(format_summary(counts, timer.seconds))
-
-
-def ensure_faces_can_be_hidden() -> None:
-    """얼굴 검출 모델을 불러올 수 없으면 예외를 내고 멈춘다.
-
-    blur_people 은 실패해도 원본 사진을 돌려주므로, 미리 확인하지 않으면
-    사람 얼굴이 그대로 공개된다.
-    """
-    find_human_faces(Image.new("RGB", BLANK_PHOTO_SIZE))
 
 
 def collect(settings: Settings) -> Snapshot:
@@ -102,7 +96,9 @@ def classify(snapshot: Snapshot, timer: StepTimer) -> NoticeCatalog:
     return NoticeCatalog(snapshot, screenings, locations)
 
 
-def replace_places(rows: list[dict], screenings: Mapping[str, Screening]) -> list[dict]:
+def replace_places(
+    rows: list[NoticeRow], screenings: Mapping[str, Screening]
+) -> list[NoticeRow]:
     """검수가 지운 번지와 동·호수가 핀의 위치와 이름으로 드러나지 않게 한다."""
     return [
         {**row, "happenPlace": screenings[row["desertionNo"]].found_place}
@@ -112,20 +108,15 @@ def replace_places(rows: list[dict], screenings: Mapping[str, Screening]) -> lis
 
 def check_and_keep(settings: Settings, build_cache: BuildCache) -> None:
     """점검을 통과한 빌드만 보관한다. 실패한 빌드는 다음 점검의 기준이 될 수 없다."""
-    criteria = CheckCriteria(
-        api_key=settings.api_key, previous_meta=build_cache.previous_meta()
-    )
+    previous_meta = None if settings.allow_notice_drop else build_cache.previous_meta()
+    criteria = CheckCriteria(api_key=settings.api_key, previous_meta=previous_meta)
     verify_site(settings.output_dir, criteria)
     build_cache.save(settings.output_dir)
 
 
-def describe_counts(
-    notices: NoticeCounts, photos: PhotoReport, hidden_count: int
-) -> dict[str, int]:
-    """실행 요약에 적을 건수."""
+def describe_counts(notices: NoticeCounts, photos: PhotoReport) -> dict[str, int]:
+    """실행 요약에 적을, 공고와 사진을 처리한 건수."""
     return {
-        "수집": notices.total + hidden_count,
-        "요청에 따른 숨김": hidden_count,
         "보호 중": notices.protected,
         "검수 제외": notices.excluded,
         "위치 불명(종료 포함)": notices.unlocated,
@@ -133,7 +124,8 @@ def describe_counts(
         "보호 종료": notices.closed,
         "사진을 처리한 공고": photos.processed_notices,
         "사진을 다음 실행으로 이월한 공고": photos.postponed_notices,
-        "받지 못한 사진": photos.failed_photos,
+        "원본이 없는 사진": photos.missing_photos,
+        "처리하지 못한 사진": photos.failed_photos,
         "가린 얼굴": photos.blurred_faces,
     }
 
@@ -166,6 +158,8 @@ def publish_summary(summary: str, environ: Mapping[str, str] = os.environ) -> No
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    # 응답을 읽지 못했다는 urllib3 의 경고에는 인증키가 든 주소가 그대로 나온다.
+    logging.getLogger("urllib3").setLevel(logging.ERROR)
     try:
         main()
     except EXPECTED_ERRORS as error:

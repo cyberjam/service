@@ -13,9 +13,11 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
+from .api_rows import NoticeRow
 from .checks import CheckCriteria, verify_site
 from .geocoding.location import Level, Location
 from .notices import OUTCOMES, PROTECTED_STATE, NoticeCatalog
+from .photos import CARD_FOLDER, PIN_FOLDER, PIN_SIZE, photo_paths
 from .public_api import KST, Snapshot
 from .screening.result import Screening
 from .settings import API_KEY_VARIABLE, Settings
@@ -85,7 +87,7 @@ class Case:
 class SampleNotice:
     """가상 공고 한 건. 실제 실행의 수집, 지오코딩, 검수, 사진 단계가 만드는 값이다."""
 
-    row: dict
+    row: NoticeRow
     location: Location
     screening: Screening
     photo_count: int
@@ -142,7 +144,6 @@ CLOSED_CASES = tuple(Case(state, state=state, photo_count=0) for state in OUTCOM
 
 MAIN_PHOTO_SIZE = (720, 540)
 EXTRA_PHOTO_SIZE = (480, 640)
-FACE_SIZE = (96, 96)
 WEBP_QUALITY = 70
 # 예시 사진은 용량보다 저장 속도가 중요해 가장 빠른 방식을 쓴다
 WEBP_METHOD = 0
@@ -260,17 +261,15 @@ class SamplePhotos:
         return all_sizes[:photo_count]
 
     def export(self, output_dir: Path) -> None:
-        """핀 사진(face/)과 카드 사진(photo/)을 저장한다."""
-        face_dir, photo_dir = output_dir / "face", output_dir / "photo"
-        face_dir.mkdir()
-        photo_dir.mkdir()
+        """핀 사진과 카드 사진을 저장한다."""
+        for folder in (PIN_FOLDER, CARD_FOLDER):
+            (output_dir / folder).mkdir()
         for notice in self._notices.values():
             photos = self._draw_photos(notice)
-            for number, photo in enumerate(photos, start=1):
-                _save_webp(photo, photo_dir / f"{notice.id}-{number}.webp")
-            if photos:
-                face = ImageOps.fit(photos[0], FACE_SIZE)
-                _save_webp(face, face_dir / f"{notice.id}.webp")
+            pins = [ImageOps.fit(photo, PIN_SIZE) for photo in photos[:1]]
+            paths = photo_paths(notice.id, len(photos))
+            for path, image in zip(paths, [*pins, *photos]):
+                _save_webp(image, output_dir / path)
 
     def _draw_photos(self, notice: SampleNotice) -> list[Image.Image]:
         first_color = int(notice.id) % len(BACKGROUND_COLORS)
@@ -303,7 +302,7 @@ class FaceSketch:
         return center_x + x * self._radius, center_y + y * self._radius
 
 
-def draw_animal(row: dict, image: Image.Image) -> Image.Image:
+def draw_animal(row: NoticeRow, image: Image.Image) -> Image.Image:
     """공고의 동물 종류와 털색에 맞는 얼굴을 그린다."""
     sketch = FaceSketch(image)
     fur = FUR_COLORS[row["colorCd"]]
@@ -379,7 +378,7 @@ def _save_webp(image: Image.Image, path: Path) -> None:
     image.save(path, quality=WEBP_QUALITY, method=WEBP_METHOD)
 
 
-def _screen(row: dict, case: Case) -> Screening:
+def _screen(row: NoticeRow, case: Case) -> Screening:
     return replace(
         case.screening,
         found_place=row["happenPlace"],

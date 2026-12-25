@@ -109,6 +109,13 @@ class HumanFaceFinder:
         self._detector = CandidateDetector(model_dir)
         self._classifier = HumanClassifier(model_dir)
 
+    def check(self) -> None:
+        """두 모델을 한 번씩 실행해 본다. 쓸 수 없으면 예외를 낸다."""
+        blank = Image.new("RGB", (CROP_SIDE, CROP_SIDE))
+        self._detector.find(blank)
+        # 얼굴 후보가 없으면 분류 모델은 실행되지 않으므로 따로 확인한다.
+        self._classifier.score(blank, Box(0, 0, *blank.size))
+
     def find(self, photo: Image.Image) -> list[Box]:
         """사람 얼굴의 위치. photo 는 RGB 이미지다."""
         candidates = self._detector.find(photo)

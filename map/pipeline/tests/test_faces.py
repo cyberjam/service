@@ -1,10 +1,9 @@
 """얼굴 가리기를 그림으로 확인한다. 실제 사람의 사진은 쓰지 않는다."""
 
-import logging
-import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+import cv2
 import numpy as np
 import pytest
 from PIL import Image, ImageChops, ImageDraw
@@ -19,7 +18,7 @@ from pipeline.face_models import (
     crop_face,
     to_model_input,
 )
-from pipeline.faces import blur_people
+from pipeline.faces import blur_people, check_models
 
 SIZE = (320, 240)
 FACE = Box(left=120, top=60, width=60, height=80)
@@ -27,14 +26,14 @@ FAR_FROM_FACE = (0, 0, 80, 240)
 MAX_MODEL_BYTES = 2_000_000
 
 
-def draw_pattern(size: tuple[int, int] = SIZE, mode: str = "RGB") -> Image.Image:
+def draw_pattern(size: tuple[int, int] = SIZE) -> Image.Image:
     """어느 부분을 흐리게 해도 달라지는 바둑판 무늬."""
     photo = Image.new("RGB", size, (40, 90, 60))
     draw = ImageDraw.Draw(photo)
     for left in range(0, size[0], 8):
         for top in range(left // 8 % 2 * 8, size[1], 16):
             draw.rectangle((left, top, left + 7, top + 7), fill=(230, 200, left % 256))
-    return photo.convert(mode)
+    return photo
 
 
 def draw_dog() -> Image.Image:
@@ -52,15 +51,14 @@ def draw_dog() -> Image.Image:
 
 
 @pytest.fixture(autouse=True)
-def _forget_earlier_state(monkeypatch):
-    """불러온 모델과 이미 남긴 경고가 다음 테스트에 영향을 주지 않게 한다."""
+def _forget_loaded_model(monkeypatch):
+    """불러온 모델이 다음 테스트에 영향을 주지 않게 한다."""
     monkeypatch.setattr(faces, "_loaded", threading.local())
-    faces._warn_once.cache_clear()
 
 
 @pytest.fixture
 def one_face(monkeypatch):
-    monkeypatch.setattr(faces, "find_human_faces", lambda photo: [FACE])
+    monkeypatch.setattr(HumanFaceFinder, "find", lambda self, photo: [FACE])
 
 
 @pytest.mark.parametrize(
@@ -71,18 +69,14 @@ def one_face(monkeypatch):
         draw_pattern((1280, 960)),
         Image.new("RGB", (1, 1)),
         Image.new("RGB", (700, 20)),
-        draw_pattern(mode="L"),
-        draw_pattern(mode="RGBA"),
-        draw_pattern(mode="P"),
     ],
-    ids=["pattern", "dog", "large", "one pixel", "strip", "gray", "alpha", "palette"],
+    ids=["pattern", "dog", "large", "one pixel", "strip"],
 )
-def test_photo_without_people_is_returned_untouched(photo, caplog):
+def test_photo_without_people_is_returned_untouched(photo):
     result, count = blur_people(photo)
 
     assert result is photo
     assert count == 0
-    assert caplog.records == []
 
 
 class TestBlur:
@@ -110,48 +104,14 @@ class TestBlur:
 
         assert contrast(blurred) < contrast(photo) / 4
 
-    @pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P"])
-    def test_every_mode_is_supported(self, one_face, mode):
-        blurred, count = blur_people(draw_pattern(mode=mode))
-
-        assert count == 1
-        assert blurred.size == SIZE
-
     def test_face_at_the_edge(self, monkeypatch):
         box = Box(left=290, top=-15, width=60, height=70)
-        monkeypatch.setattr(faces, "find_human_faces", lambda photo: [box])
+        monkeypatch.setattr(HumanFaceFinder, "find", lambda self, photo: [box])
 
         blurred, count = blur_people(draw_pattern())
 
         assert count == 1
         assert blurred.size == SIZE
-
-
-class TestFailure:
-    def test_missing_models(self, monkeypatch, tmp_path, caplog):
-        monkeypatch.setattr(faces, "MODEL_DIR", tmp_path)
-        photo = draw_pattern()
-
-        results = [blur_people(photo), blur_people(photo)]
-
-        assert results == [(photo, 0), (photo, 0)]
-        assert [record.levelno for record in caplog.records] == [logging.WARNING]
-
-    def test_missing_library(self, monkeypatch, caplog):
-        monkeypatch.delitem(sys.modules, "pipeline.face_models")
-        monkeypatch.setitem(sys.modules, "cv2", None)
-        photo = draw_pattern()
-
-        assert blur_people(photo) == (photo, 0)
-        assert "얼굴 가리기를 건너뜁니다" in caplog.text
-
-    def test_warning_goes_to_stderr(self, monkeypatch, tmp_path, capsys):
-        monkeypatch.setattr(faces, "MODEL_DIR", tmp_path)
-        monkeypatch.setattr(logging.getLogger("pipeline.faces"), "propagate", False)
-
-        blur_people(draw_pattern())
-
-        assert "얼굴 가리기를 건너뜁니다" in capsys.readouterr().err
 
 
 class TestFinder:
@@ -171,14 +131,31 @@ class TestFinder:
         assert not classifier.is_human(draw_pattern(), FACE)
         assert not classifier.is_human(draw_dog(), Box(100, 60, 120, 130))
 
-    def test_photos_are_processed_in_parallel(self, caplog):
+    def test_missing_model_is_an_error(self, monkeypatch, tmp_path):
+        """원본을 그대로 돌려주면 사람 얼굴이 공개된다."""
+        monkeypatch.setattr(faces, "MODEL_DIR", tmp_path)
+
+        with pytest.raises(cv2.error):
+            blur_people(draw_pattern())
+
+    def test_check_runs_the_classifier_too(self, monkeypatch):
+        """얼굴 후보가 없는 사진에서는 분류 모델이 실행되지 않는다."""
+        check_models()
+
+        def fail(self, photo: Image.Image, box: Box) -> float:
+            raise RuntimeError("분류 모델 오류")
+
+        monkeypatch.setattr(HumanClassifier, "score", fail)
+        with pytest.raises(RuntimeError, match="분류 모델 오류"):
+            check_models()
+
+    def test_photos_are_processed_in_parallel(self):
         photos = [draw_pattern((300 + 20 * index, 240)) for index in range(8)]
 
         with ThreadPoolExecutor(4) as executor:
             results = list(executor.map(blur_people, photos))
 
         assert [count for _, count in results] == [0] * len(photos)
-        assert caplog.records == []
 
 
 class TestCrop:

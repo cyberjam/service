@@ -279,7 +279,7 @@ class TestRepeatedRuns:
         second_cache, report = sync(tmp_path, server, make_row("photo"))
 
         assert server.requested_urls == ["photo"]
-        assert report == PhotoReport(0, 0, 0, 0)
+        assert report == PhotoReport(0, 0, 0, 0, 0)
         assert second_cache.sizes(NOTICE_ID) == first_cache.sizes(NOTICE_ID)
 
     def test_changed_urls_replace_every_stored_photo(self, tmp_path):
@@ -320,6 +320,24 @@ class TestRepeatedRuns:
         cache, report = sync(tmp_path, server, row)
         assert (len(cache.sizes(NOTICE_ID)), report.failed_photos) == (3, 0)
 
+    def test_photo_is_not_published_until_its_faces_are_checked(self, tmp_path):
+        def fail_on_first(photo: Image.Image) -> tuple[Image.Image, int]:
+            if not checked_sizes:
+                checked_sizes.append(photo.size)
+                raise RuntimeError("얼굴 검출 실패")
+            return photo, 0
+
+        checked_sizes = []
+        server = FakeServer(make_originals("first", "second"))
+        row = make_row("first", "second")
+
+        cache = PhotoCache(tmp_path, download=server, blur=fail_on_first)
+        report = cache.sync([row], budget_seconds=60)
+        assert (len(cache.sizes(NOTICE_ID)), report.failed_photos) == (1, 1)
+
+        cache, report = sync(tmp_path, server, row)
+        assert (len(cache.sizes(NOTICE_ID)), report.failed_photos) == (2, 0)
+
     def test_deleted_original_is_not_requested_again(self, tmp_path):
         server = FakeServer({**make_originals("left"), "deleted": None})
         row = make_row("deleted", "left")
@@ -328,16 +346,26 @@ class TestRepeatedRuns:
         sync(tmp_path, server, row)
 
         assert server.requested_urls == ["deleted", "left"]
-        assert (len(cache.sizes(NOTICE_ID)), report.failed_photos) == (1, 0)
+        assert len(cache.sizes(NOTICE_ID)) == 1
+        assert (report.missing_photos, report.failed_photos) == (1, 0)
 
-    def test_previous_photos_stay_while_the_server_is_down(self, tmp_path):
-        server = FakeServer(make_originals("old"))
+    @pytest.mark.parametrize(
+        ("outage", "missing_photos", "failed_photos"),
+        [({}, 0, 1), ({"new": None}, 1, 0)],
+        ids=["server error", "not found"],
+    )
+    def test_previous_photos_stay_during_an_outage(
+        self, tmp_path, outage, missing_photos, failed_photos
+    ):
+        """장애가 난 서버는 404 를 주기도 한다. 한 장도 못 받았으면 다시 받는다."""
+        server = FakeServer({**make_originals("old"), **outage})
         sync(tmp_path, server, make_row("old"))
 
         cache, report = sync(tmp_path, server, make_row("new"))
         assert cache.sizes(NOTICE_ID) == [SMALL_SIZE]
         assert stored_files(tmp_path) == {PIN_FILE, FIRST_CARD_FILE}
-        assert report.failed_photos == 1
+        assert report.missing_photos == missing_photos
+        assert report.failed_photos == failed_photos
 
         server.originals["new"] = encode(draw_photo(2, (240, 240)))
         cache, _ = sync(tmp_path, server, make_row("new"))
@@ -509,6 +537,25 @@ class TestRecords:
 
         _, report = sync(tmp_path, server, rows[0])
         assert report.processed_notices == 0
+
+    def test_stopped_run_keeps_what_it_recorded(self, tmp_path, monkeypatch):
+        """실행 제한 시간에 걸려 중단된 경우."""
+        monkeypatch.setattr(photos, "NOTICES_PER_SAVE", 2)
+        photo = encode(draw_photo(1))
+        rows = [make_row(f"{number}", notice_id=f"{number}") for number in range(5)]
+
+        def stop_at_the_last(url: str) -> bytes:
+            if url == "4":
+                raise KeyboardInterrupt
+            return photo
+
+        with pytest.raises(KeyboardInterrupt):
+            sync(tmp_path, stop_at_the_last, *rows)
+
+        server = FakeServer({f"{number}": photo for number in range(5)})
+        _, report = sync(tmp_path, server, *rows)
+        assert server.requested_urls == ["4"]
+        assert report.processed_notices == 1
 
 
 class TestExport:

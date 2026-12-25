@@ -1,4 +1,4 @@
-"""사이트 폴더의 구조와 이전 빌드 보관을 확인한다. 화면 파일은 가짜를 쓴다."""
+"""사이트 폴더의 구조를 확인한다. 화면 파일은 가짜를 쓴다."""
 
 import json
 from datetime import datetime
@@ -9,32 +9,12 @@ import pytest
 from pipeline.public_api import KST
 from pipeline.settings import Settings
 from pipeline.site_builder import (
-    KEPT_BUILDS,
     PRELOAD_MARK,
     SITE_DIR,
-    BuildCache,
     BuildInfo,
     SiteBuilder,
-    read_json,
     rewrite_index_page,
 )
-
-INDEX_PAGE = f"""<!doctype html>
-<link rel="canonical" href="{Settings.site_url}">
-<meta property="og:image" content="{Settings.site_url}og.png">
-<link rel="stylesheet" href="static/css/style.css">
-{PRELOAD_MARK}
-<script type="module" src="./static/js/main.js"></script>
-"""
-MORE = {"closed": [], "officialShelters": []}
-
-
-class FakePhotos:
-    """사진 보관소 대신 파일 하나를 더한다."""
-
-    def export(self, output_dir: Path) -> None:
-        (output_dir / "face").mkdir()
-        (output_dir / "face" / "1.webp").write_bytes(b"face")
 
 
 class BrokenPhotos:
@@ -42,57 +22,6 @@ class BrokenPhotos:
 
     def export(self, output_dir: Path) -> None:
         raise OSError("디스크 오류")
-
-
-class Workshop:
-    """임시 폴더에서 빌드와 보관을 되풀이한다."""
-
-    def __init__(self, directory: Path) -> None:
-        self.site_dir = directory / "site"
-        self.settings = Settings(
-            api_key="",
-            output_dir=directory / "dist",
-            goatcounter_code="sample-code",
-            contact_url="https://example.com/issues",
-            site_url="https://example.com/service/",
-        )
-        self.cache = BuildCache(directory / "builds")
-        self.write_site_file("index.html", INDEX_PAGE)
-        self.write_site_file("robots.txt", "User-agent: *")
-        self.write_site_file("static/js/main.js", "// 첫 버전")
-
-    @property
-    def output_dir(self) -> Path:
-        return self.settings.output_dir
-
-    def write_site_file(self, path: str, content: str) -> None:
-        file_path = self.site_dir / path
-        file_path.parent.mkdir(parents=True, exist_ok=True)
-        file_path.write_text(content, encoding="utf-8")
-
-    def build(self, build_id: str = "20261225-0836", shown_count: int = 2) -> dict:
-        """빌드하고 build.json 의 내용을 돌려준다."""
-        core = {
-            "meta": {"shownCount": shown_count},
-            "shelters": [],
-            "notices": [{"id": str(number)} for number in range(shown_count)],
-        }
-        builder = SiteBuilder(self.settings, [FakePhotos(), self.cache], self.site_dir)
-        builder.build(core, MORE, BuildInfo(build_id, "2026-12-25 08:36"))
-        return json.loads((self.output_dir / "build.json").read_text())
-
-    def build_and_save(self, build_id: str) -> dict:
-        build = self.build(build_id)
-        self.cache.save(self.output_dir)
-        return build
-
-    def output_names(self, pattern: str) -> list[str]:
-        return sorted(path.name for path in self.output_dir.glob(pattern))
-
-
-@pytest.fixture
-def workshop(tmp_path: Path) -> Workshop:
-    return Workshop(tmp_path)
 
 
 def test_build_info_is_named_after_the_collection_time():
@@ -113,6 +42,7 @@ def test_output_has_the_documented_structure(workshop):
         "index.html",
         "robots.txt",
         "build.json",
+        "day/20261225-0836/build.json",
         "day/20261225-0836/core.json",
         "day/20261225-0836/more.json",
         f"{build['staticPath']}/js/main.js",
@@ -182,57 +112,18 @@ def test_static_name_changes_only_with_its_content(workshop):
 
 
 def test_each_notice_takes_one_line(workshop):
-    workshop.build(shown_count=3)
+    workshop.build(notices=[{"id": "0"}, {"id": "1"}, {"id": "2"}])
     text = (workshop.output_dir / "day/20261225-0836/core.json").read_text()
     notice_lines = [line for line in text.splitlines() if line.startswith('{"id"')]
     assert len(notice_lines) == 3
     assert len(json.loads(text)["notices"]) == 3
 
 
-def test_recent_builds_are_kept(workshop):
-    build_ids = [f"2026122{day}-0836" for day in range(1, KEPT_BUILDS + 3)]
-    for build_id in build_ids:
-        workshop.build_and_save(build_id)
-    assert workshop.output_names("day/*") == build_ids[-KEPT_BUILDS:]
-
-
-def test_previous_static_version_is_kept_until_the_next_change(workshop):
-    first = workshop.build_and_save("20261221-0836")["staticPath"]
-    workshop.write_site_file("static/js/main.js", "// 둘째 버전")
-    second = workshop.build_and_save("20261222-0836")["staticPath"]
-    assert workshop.output_names("static-*") == sorted([first, second])
-
-    workshop.build_and_save("20261223-0836")
-    assert workshop.output_names("static-*") == sorted([first, second])
-
-    workshop.write_site_file("static/js/main.js", "// 셋째 버전")
-    third = workshop.build_and_save("20261224-0836")["staticPath"]
-    assert workshop.output_names("static-*") == sorted([second, third])
-
-
-def test_forgotten_notices_disappear_from_previous_builds(workshop):
-    workshop.build("20261224-0836", shown_count=3)
-    workshop.cache.save(workshop.output_dir)
-    workshop.cache.forget({"1"})
-    workshop.build("20261225-0836", shown_count=1)
-    core = read_json(workshop.output_dir / "day/20261224-0836/core.json")
-    assert [notice["id"] for notice in core["notices"]] == ["0", "2"]
-    assert core["meta"] == {"shownCount": 3}
-
-
 def test_failed_build_leaves_the_previous_output(workshop):
     workshop.build("20261224-0836")
     builder = SiteBuilder(workshop.settings, [BrokenPhotos()], workshop.site_dir)
     with pytest.raises(OSError, match="디스크 오류"):
-        builder.build({}, MORE, BuildInfo("20261225-0836", "2026-12-25 08:36"))
+        builder.build({}, {}, BuildInfo("20261225-0836", "2026-12-25 08:36"))
     assert workshop.output_names("day/*") == ["20261224-0836"]
     leftovers = {path.name for path in workshop.output_dir.parent.iterdir()}
     assert leftovers == {"site", "dist"}
-
-
-def test_previous_meta_comes_from_the_last_saved_build(workshop):
-    assert workshop.cache.previous_meta() is None
-    workshop.build("20261224-0836", shown_count=7)
-    workshop.cache.save(workshop.output_dir)
-    workshop.build("20261225-0836", shown_count=1)
-    assert workshop.cache.previous_meta() == {"shownCount": 7}

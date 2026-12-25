@@ -14,7 +14,14 @@ from urllib.parse import quote, unquote
 
 import requests
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import HTTPError
 
+from .api_rows import (
+    NoticeRow,
+    ShelterRow,
+    find_vanished_fields,
+    missing_required_fields,
+)
 from .settings import REPOSITORY_URL
 
 KST = timezone(timedelta(hours=9), "KST")
@@ -33,6 +40,9 @@ MAX_CONCURRENT_PHOTOS = 16
 # 멈춘 연결은 일찍 끊고 다시 시도하는 편이 빠르다.
 API_TIMEOUT_SECONDS = (6, 40)
 PHOTO_TIMEOUT_SECONDS = 30
+# 조금씩 계속 보내는 서버에서는 위의 제한에 걸리지 않으므로 한 장의 전체 시간도 제한한다.
+MAX_PHOTO_SECONDS = 60
+PHOTO_CHUNK_BYTES = 64 * 1024
 API_RETRY_WAITS_SECONDS = (1, 1, 2, 4, 8, 15, 30, 60)
 
 KEY_MASK = "***"
@@ -56,8 +66,8 @@ class Snapshot:
     collected_at: datetime
     first_day: str
     last_day: str
-    rows: list[dict]
-    shelters: list[dict]
+    rows: list[NoticeRow]
+    shelters: list[ShelterRow]
 
 
 @dataclass(frozen=True)
@@ -109,16 +119,24 @@ def read_page(response: requests.Response) -> dict | None:
         page = response.json()["response"]["body"]
     except (ValueError, KeyError, TypeError):
         return None
-    return page if isinstance(page, dict) and "totalCount" in page else None
+    is_valid = isinstance(page, dict) and str(page.get("totalCount")).isdigit()
+    return page if is_valid else None
 
 
-def page_rows(page: dict) -> list[dict]:
+def page_rows(page: dict) -> list[dict[str, str]]:
     """한 페이지의 행 목록. API 는 0건이면 빈 문자열을, 1건이면 객체를 준다."""
     items = page.get("items")
     if not isinstance(items, dict):
         return []
     rows = items.get("item", [])
-    return [rows] if isinstance(rows, dict) else rows
+    return [
+        _to_text_values(row) for row in ([rows] if isinstance(rows, dict) else rows)
+    ]
+
+
+def _to_text_values(row: dict) -> dict[str, str]:
+    """숫자로 온 값도 문자열로 통일한다."""
+    return {field: str(value) for field, value in row.items() if value is not None}
 
 
 def describe_error(response_text: str) -> str:
@@ -127,7 +145,20 @@ def describe_error(response_text: str) -> str:
     return " ".join(messages) or response_text[:MAX_ERROR_LENGTH]
 
 
-def has_contact(shelter: dict) -> bool:
+def drop_incomplete(rows: list[NoticeRow]) -> list[NoticeRow]:
+    """필수 값이 빠진 공고만 뺀다. 한 건 때문에 전체 갱신을 멈추지 않는다."""
+    complete_rows = []
+    for row in rows:
+        missing_fields = missing_required_fields(row)
+        if missing_fields:
+            message = "%s 공고를 제외합니다. 비어 있는 값: %s"
+            logger.warning(message, row["desertionNo"], ", ".join(missing_fields))
+        else:
+            complete_rows.append(row)
+    return complete_rows
+
+
+def has_contact(shelter: ShelterRow) -> bool:
     """관할 시·군·구와 전화번호가 모두 있는 보호소인지 확인한다."""
     phone_number = shelter.get("careTel") or ""
     return bool(shelter.get("orgNm") and PHONE_NUMBER_PATTERN.search(phone_number))
@@ -154,16 +185,22 @@ class PublicDataClient:
             shelters=self._fetch_shelters(),
         )
 
-    def _fetch_notices(self, first_day: str, last_day: str) -> list[dict]:
+    def _fetch_notices(self, first_day: str, last_day: str) -> list[NoticeRow]:
         period = {"bgnde": first_day, "endde": last_day}
         total_count, rows = self._fetch_rows(NOTICE_ENDPOINT, period)
         if len(rows) < total_count * MIN_RECEIVED_RATIO:
             raise PublicDataError(
                 f"공고 {total_count}건 중 {len(rows)}건만 받았습니다."
             )
-        return rows
+        vanished_fields = find_vanished_fields(rows)
+        if vanished_fields:
+            raise PublicDataError(
+                f"공고 {len(rows)}건의 대부분에 {', '.join(vanished_fields)} 값이 "
+                "없습니다. API 의 응답 형식이 바뀌었는지 확인하세요."
+            )
+        return drop_incomplete(rows)
 
-    def _fetch_shelters(self) -> list[dict]:
+    def _fetch_shelters(self) -> list[ShelterRow]:
         """관할과 전화번호가 있는 보호소. 부가 정보라 받지 못해도 진행한다."""
         try:
             _, rows = self._fetch_rows(SHELTER_ENDPOINT, {})
@@ -185,6 +222,7 @@ class PublicDataClient:
             row[endpoint.id_field]: row
             for page in [first_page, *other_pages]
             for row in page_rows(page)
+            if endpoint.id_field in row
         }
         return total_count, list(rows_by_id.values())
 
@@ -227,20 +265,39 @@ class PublicDataClient:
 class PhotoDownloader:
     """원본 사진 파일을 받는다. 연결을 재사용해 공공 서버의 부담을 줄인다."""
 
-    def __init__(self, session: requests.Session) -> None:
+    def __init__(
+        self, session: requests.Session, max_seconds: float = MAX_PHOTO_SECONDS
+    ) -> None:
         self._session = session
+        self._max_seconds = max_seconds
 
     def __call__(self, url: str) -> bytes | None:
-        """삭제된 원본(404)은 None 으로, 그 밖의 실패는 PublicDataError 로 알린다."""
+        """원본이 없으면(404) None 을, 그 밖의 실패는 PublicDataError 를 낸다."""
         try:
-            response = self._session.get(url, timeout=PHOTO_TIMEOUT_SECONDS)
-        except requests.RequestException as error:
+            with self._session.get(
+                url, timeout=PHOTO_TIMEOUT_SECONDS, stream=True
+            ) as response:
+                if response.status_code == HTTPStatus.NOT_FOUND:
+                    return None
+                if response.status_code != HTTPStatus.OK:
+                    raise PublicDataError(
+                        f"사진 응답 오류: HTTP {response.status_code}"
+                    )
+                return self._read_body(response)
+        except (requests.RequestException, HTTPError) as error:
             raise PublicDataError(f"사진 연결 실패: {error}") from error
-        if response.status_code == HTTPStatus.NOT_FOUND:
-            return None
-        if response.status_code != HTTPStatus.OK:
-            raise PublicDataError(f"사진 응답 오류: HTTP {response.status_code}")
-        return response.content
+
+    def _read_body(self, response: requests.Response) -> bytes:
+        deadline = time.monotonic() + self._max_seconds
+        chunks = []
+        # read1 은 도착한 만큼만 돌려주므로 느린 서버에서도 시간을 확인할 수 있다.
+        while chunk := response.raw.read1(PHOTO_CHUNK_BYTES, decode_content=True):
+            if time.monotonic() > deadline:
+                raise PublicDataError(
+                    f"사진 전송이 {self._max_seconds}초를 넘었습니다."
+                )
+            chunks.append(chunk)
+        return b"".join(chunks)
 
 
 download_photo = PhotoDownloader(create_session(MAX_CONCURRENT_PHOTOS))

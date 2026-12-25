@@ -9,6 +9,7 @@ import logging
 import sys
 from collections.abc import Iterable
 
+from .api_rows import NoticeRow
 from .geocoding.locate import locate
 from .geocoding.location import Location
 from .geocoding.reference import Reference
@@ -18,12 +19,12 @@ MAP_LINK = "https://www.openstreetmap.org/?mlat={latitude}&mlon={longitude}&zoom
 logger = logging.getLogger(__name__)
 
 
-def geocode(rows: Iterable[dict]) -> dict[str, Location]:
+def geocode(rows: Iterable[NoticeRow]) -> dict[str, Location]:
     """공고 id(desertionNo)별 위치. 관할 시군구를 알 수 없는 공고는 넣지 않는다."""
     reference = Reference()
     locations = {}
     for row in rows:
-        notice_id = row.get("desertionNo")
+        notice_id = row["desertionNo"]
         location = locate_row(reference, row)
         if location:
             locations[notice_id] = location
@@ -33,15 +34,16 @@ def geocode(rows: Iterable[dict]) -> dict[str, Location]:
     return locations
 
 
-def locate_row(reference: Reference, row: dict) -> Location | None:
+def locate_row(reference: Reference, row: NoticeRow) -> Location | None:
     """공고 한 건의 위치. 공고 하나의 오류로 전체 갱신이 멈추지 않게 한다."""
-    notice_id, organization = row.get("desertionNo"), row.get("orgNm") or ""
+    organization = row.get("orgNm", "")
     # 발견 장소를 해석하다가 오류가 나면 비워 두고 시군구 중심이라도 찾는다
-    for written in (row.get("happenPlace") or "", ""):
+    for written in (row.get("happenPlace", ""), ""):
         try:
             return locate(reference, organization, written)
         except Exception:
-            logger.exception("%s 공고의 위치를 찾다가 오류가 났습니다", notice_id)
+            message = "%s 공고의 위치를 찾다가 오류가 났습니다"
+            logger.exception(message, row["desertionNo"])
     return None
 
 
