@@ -38,12 +38,13 @@ MAX_CONCURRENT_PAGES = 3
 MAX_CONCURRENT_PHOTOS = 16
 # (연결, 응답) 제한 시간. API 서버의 https 연결은 1초 안에 되거나 응답 없이 멈춘다.
 # 멈춘 연결은 일찍 끊고 다시 시도하는 편이 빠르다.
-API_TIMEOUT_SECONDS = (6, 40)
+API_TIMEOUT_SECONDS = (3, 40)
 PHOTO_TIMEOUT_SECONDS = 30
 # 조금씩 계속 보내는 서버에서는 위의 제한에 걸리지 않으므로 한 장의 전체 시간도 제한한다.
 MAX_PHOTO_SECONDS = 60
 PHOTO_CHUNK_BYTES = 64 * 1024
-API_RETRY_WAITS_SECONDS = (1, 1, 2, 4, 8, 15, 30, 60)
+# 연결이 절반 넘게 멈추는 날이 있어 10분 동안 다시 시도한다.
+API_RETRY_WAITS_SECONDS = (1, 1, 2, 2, 4, 4, 8, 8, 15, 15, 30, 30, *[60] * 8)
 
 KEY_MASK = "***"
 MAX_ERROR_LENGTH = 120
