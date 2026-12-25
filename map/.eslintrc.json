@@ -34,13 +34,6 @@
           { "devDependencies": true }
         ]
       }
-    },
-    {
-      "files": ["tests/e2e/**"],
-      "rules": {
-        // 화면 조작은 앞 동작이 끝난 뒤 차례로 해야 한다
-        "no-await-in-loop": "off"
-      }
     }
   ]
 }

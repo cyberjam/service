@@ -91,7 +91,7 @@ admdongkor README 의 '파일 버젼' 목록에서 `BOUNDARY_VERSION` 뒤에 추
 
 ### 3. 자료 다시 만들기
 
-`sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 세 도구를 차례로 실행합니다. `place_names` 는 덮어쓸 `regions.json` 과 비교해 없어진 시·군·구와 새로 생긴 시·군·구를 출력합니다. 다시 실행하면 이미 바뀐 파일과 비교하므로 처음 출력한 목록을 남겨 둡니다. 표와 자료의 이름이 어긋나지 않게 한 PR 에서 함께 바꿉니다.
+`sources.py` 의 `BOUNDARY_VERSION` 과 `OVERTURE_RELEASE` 를 고치고 세 도구를 차례로 실행합니다. `place_names` 는 덮어쓸 `regions.json` 과 비교해 없어진 시·군·구와 새로 생긴 시·군·구를 출력합니다. 다시 실행하면 이미 바뀐 파일과 비교하므로 처음 출력한 목록을 남겨 둡니다. 표와 자료는 한 PR 에서 함께 바꿉니다. 이름이 어긋나면 `tests/unit/regionTables.test.js` 가 실패합니다.
 
 ### 4. 시·군·구 별칭 수정
 

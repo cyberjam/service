@@ -5,6 +5,7 @@
   "scripts": {
     "lint": "eslint --ignore-path .gitignore . && prettier --check \"**/*.js\" \"!site/static/vendor/**\"",
     "test": "node --test \"tests/unit/**/*.test.js\"",
+    "pretest:e2e": "python -m pipeline.sample",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
