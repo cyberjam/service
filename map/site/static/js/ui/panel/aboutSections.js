@@ -129,7 +129,7 @@ const describeDeadline = ({ notices, meta }) => {
     paragraphs: [
       paragraph(
         '공고일부터 10일이 지나도 소유자를 알 수 없으면 지자체가 소유권을 취득할 수 있어요(동물보호법 제43조).',
-        '공고 기간이 남아 있어도 즉시 문의하세요.',
+        '공고 기간이 남아 있어도 바로 문의하세요.',
       ),
       paragraph(
         `공고 종료 후에도 보호 중인 동물이 ${endedCount}마리 있어요.`,

@@ -10,17 +10,8 @@ import { MapView } from './map/mapView.js';
 import { PinLayer } from './map/pinLayer.js';
 import { ZoomSteps } from './map/zoomSteps.js';
 import { EVENTS } from './state/metrics.js';
-import { isKnownAddress, rememberAddress } from './state/knownAddresses.js';
-import {
-  candidateIdsIn,
-  fromShareHash,
-  hasSameSearch,
-  toShareHash,
-} from './state/shareLink.js';
 import {
   acknowledgeNotice,
-  addSharedCandidates,
-  applySharedSearch,
   clearFilters,
   clearPlace,
   clearRejected,
@@ -32,11 +23,10 @@ import {
   selectSpecies,
 } from './state/transitions.js';
 import { AboutDialog } from './ui/aboutDialog.js';
+import { AddressBar } from './ui/addressBar.js';
 import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
 import { FilterChips } from './ui/filterChips.js';
-import { isHomeScreenApp, isIos } from './ui/homeScreen.js';
-import { describeAppliedLink, describeKeptSearch } from './ui/linkText.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -57,6 +47,8 @@ export class App {
 
   #updateChecker;
 
+  #addressBar;
+
   #toast = new Toast(byId('toast'));
 
   #renderedDay = today();
@@ -68,6 +60,7 @@ export class App {
   constructor({ store, catalog, buildInfo, metrics, baseMap }) {
     this.#store = store;
     this.#updateChecker = new UpdateChecker(buildInfo.buildId);
+    this.#addressBar = new AddressBar(this, store);
     this.catalog = catalog;
     this.buildInfo = buildInfo;
     this.metrics = metrics;
@@ -98,7 +91,7 @@ export class App {
   start() {
     this.metrics.trackVisit();
     this.#resumeVisit();
-    if (!this.#isReopenedApp) this.#openAddress();
+    this.#addressBar.openFirst();
     this.#showFirstView();
     this.#store.subscribe(() => this.#refresh());
     this.#connectMap();
@@ -163,6 +156,16 @@ export class App {
     this.#store.update({
       appearance: { ...this.state.appearance, ...changes },
     });
+  }
+
+  /** 링크에 담긴 실종 조건과 우리 아이 후보로 바꾼다 */
+  applyLink(changes, message) {
+    const previous = this.state;
+    this.#returnToOverview();
+    this.#store.update(changes);
+    this.metrics.track(EVENTS.SHARED_LINK_OPENED);
+    if (!previous.place) return;
+    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
   flyToSearchArea() {
@@ -288,7 +291,9 @@ export class App {
   renderPins(animation) {
     this.mapView.runAfterRelease(() => {
       this.pins.render(animation);
-      this.mapView.renderPlaceNames(this.pins.anchors);
+      // 실종 위치를 지정하기 전에는 지금 보는 지역이, 지정한 뒤에는 공고 사진이 더 중요하다
+      const canCoverPins = this.state.place === null;
+      this.mapView.renderPlaceNames(this.pins.anchors, { canCoverPins });
     });
   }
 
@@ -330,7 +335,7 @@ export class App {
     this.statusPanel = new StatusPanel(this);
     this.sheet = new Sheet(this, sheetNode);
     // 돌아온 주소에는 화면을 열 때의 실종 조건이 담겨 있다
-    this.backButton = new BackButton(() => this.#writeAddress());
+    this.backButton = new BackButton(() => this.#addressBar.write());
     this.zoomSteps = new ZoomSteps(this);
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
@@ -353,11 +358,7 @@ export class App {
   }
 
   #connectWindow() {
-    window.addEventListener('hashchange', () => {
-      const previous = this.state;
-      this.#openAddress();
-      if (!hasSameSearch(this.state, previous)) this.flyToSearchArea();
-    });
+    this.#addressBar.watch();
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.#onReturn();
     });
@@ -378,7 +379,7 @@ export class App {
     this.filterChips.render();
     this.statusPanel.render();
     this.renderPins(pinAnimation);
-    this.#writeAddress();
+    this.#addressBar.write();
   }
 
   /** 카드를 넘길 때마다 부른다. 빨리 넘어가게 지도는 두고 순번을 적은 현황판만 다시 그린다 */
@@ -436,16 +437,7 @@ export class App {
     this.replay.end();
   }
 
-  // ── 주소와 방문 ────────────────────────────────────────
-
-  /** 주소에 실종 조건과 후보를 담아 두면 북마크, 홈 화면 추가, 링크 공유로 같은 화면이 열린다 */
-  #writeAddress() {
-    const { pathname, search, hash } = window.location;
-    const address = pathname + toShareHash(this.state);
-    // Safari 는 방문 기록을 30초에 100번 넘게 고치면 오류를 낸다
-    if (address === pathname + search + hash) return;
-    window.history.replaceState(window.history.state, '', address);
-  }
+  // ── 방문과 알림 ────────────────────────────────────────
 
   #resumeVisit() {
     this.#store.update(resumeVisit(this.catalog, this.state));
@@ -453,58 +445,6 @@ export class App {
     this.#updateQueries();
     const hasNews = this.finder.newOnes().length > 0;
     this.#placeWithoutNews = hasNews ? null : this.state.place;
-  }
-
-  /** iOS 홈 화면 앱은 늘 추가할 때의 주소로 열린다. 저장된 조건이 있으면 그쪽이 더 최근이다 */
-  get #isReopenedApp() {
-    return isIos() && isHomeScreenApp() && this.#store.hasSavedState;
-  }
-
-  /**
-   * 주소에 담긴 실종 조건과 우리 아이 후보를 연다. 이 기기에서 쓰거나 연 적이 있는 주소는
-   * 새로 받은 링크가 아니라 북마크로 보고, 그 뒤에 바꾼 조건을 유지한다.
-   */
-  #openAddress() {
-    const { hash } = window.location;
-    const shared = fromShareHash(hash);
-    if (!shared) return;
-    const isBookmark = isKnownAddress(this.state, hash);
-    this.#store.update(rememberAddress(this.state, hash));
-    const searchChanges = applySharedSearch(this.catalog, this.state, shared);
-    if (isBookmark) {
-      this.#offerSearch(searchChanges);
-      return;
-    }
-    const candidateIds = candidateIdsIn(hash);
-    this.#applyLink({
-      ...searchChanges,
-      ...addSharedCandidates(this.catalog, this.state, candidateIds),
-    });
-  }
-
-  /** 북마크에 담긴 조건이 저장된 조건과 다르면 알리고, 원하면 북마크의 조건으로 바꾼다 */
-  #offerSearch(searchChanges) {
-    const linked = { ...this.state, ...searchChanges };
-    const message = describeKeptSearch(this.state, linked);
-    if (!message) return;
-    this.toast(message, {
-      label: '링크 조건 적용',
-      onSelect: () => {
-        this.#applyLink(searchChanges);
-        this.flyToSearchArea();
-      },
-    });
-  }
-
-  #applyLink(changes) {
-    const previous = this.state;
-    const message = describeAppliedLink(previous, { ...previous, ...changes });
-    if (!message) return;
-    this.#returnToOverview();
-    this.#store.update(changes);
-    this.metrics.track(EVENTS.SHARED_LINK_OPENED);
-    if (!previous.place) return;
-    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
   /** 이미 지정한 실종 위치는 실수로 바꾸지 않게 먼저 확인한다 */

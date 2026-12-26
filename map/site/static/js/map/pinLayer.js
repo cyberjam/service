@@ -40,11 +40,12 @@ export class PinLayer {
     app.mapView.onZoomStart(() => setChildren(this.#bubblePane));
   }
 
-  /** 핀이 놓인 위치. 지명을 겹치지 않게 적을 때 쓴다 */
+  /** 핀이 놓인 위치와 여러 공고가 묶인 핀인지. 지명을 겹치지 않게 적을 때 쓴다 */
   get anchors() {
-    return [...this.#pins.values()].map(
-      ({ cluster }) => cluster.representative,
-    );
+    return [...this.#pins.values()].map(({ cluster }) => {
+      const { mapX, mapY } = cluster.representative;
+      return { mapX, mapY, isGroup: cluster.notices.length > 1 };
+    });
   }
 
   /**

@@ -6,6 +6,11 @@ const positionOf = ({ clientX, clientY }) => ({ x: clientX, y: clientY });
 
 const isNear = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < SAME_PLACE_PX;
 
+const cancel = (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
 /** 눌러서 화면이 바뀐 직후의 탭을 무시한다. 두 번째 탭이 새 화면의 버튼까지 누르는 것을 막는다 */
 export class DoubleTapGuard {
   #lastTap = { x: 0, y: 0 };
@@ -17,9 +22,10 @@ export class DoubleTapGuard {
 
   /** 두 번째 탭으로 알림의 '되돌리기'가 사라지지 않게 다른 처리보다 먼저 확인한다 */
   constructor() {
-    window.addEventListener('click', (event) => this.#onClick(event), {
-      capture: true,
-    });
+    const listen = (type, onEvent) =>
+      window.addEventListener(type, onEvent, { capture: true });
+    listen('click', (event) => this.#onClick(event));
+    listen('mousedown', (event) => this.#onMouseDown(event));
   }
 
   /**
@@ -44,15 +50,18 @@ export class DoubleTapGuard {
   }
 
   #onClick(event) {
-    if (event.timeStamp < this.#endsAt && this.#isGuarded(event)) {
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    this.#lastTap = positionOf(event);
+    if (this.#isRepeated(event)) cancel(event);
+    else this.#lastTap = positionOf(event);
   }
 
-  #isGuarded(event) {
+  /** 선택 목록은 click 보다 먼저 오는 mousedown 에서 열린다 */
+  #onMouseDown(event) {
+    const isSelect = event.target.closest('select') !== null;
+    if (isSelect && this.#isRepeated(event)) cancel(event);
+  }
+
+  #isRepeated(event) {
+    if (event.timeStamp >= this.#endsAt) return false;
     const isInArea =
       this.#guardedArea !== null &&
       event.target.closest(this.#guardedArea) !== null;

@@ -3,7 +3,7 @@ import { EVENTS } from '../../state/metrics.js';
 import { button, element, telLink } from '../dom.js';
 import { composeShareMessage } from './noticeText.js';
 
-const SAVED_NOTE = '이 공고는 지도 아래 ‘우리 아이 후보’에 저장했어요.';
+const SAVED_NOTE = '이 공고는 지도 화면의 ‘우리 아이 후보’에 저장했어요.';
 const UNSAVED_NOTE =
   '이 브라우저에서는 저장되지 않아요. 공고번호를 복사해 두세요.';
 

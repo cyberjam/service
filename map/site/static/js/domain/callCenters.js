@@ -17,12 +17,12 @@ const CALL_CENTERS = {
   세종: { tel: '044-120', ...NIGHT_DESK },
   광주: { tel: '062-120', ...NIGHT_DESK },
   전남: { tel: '061-287-0011', ...NIGHT_DESK },
-  제주: { tel: '064-120', ...NIGHT_DESK },
   경남: {
     tel: '055-120',
     hours: '야간·휴일 재난상황실 연결',
     isAlwaysAnswered: true,
   },
+  제주: { tel: '064-120', hours: '매일 7~22시' },
   대구: { tel: '053-120', hours: '평일 8~22시, 토·공휴일 9~18시' },
   대전: { tel: '042-120', hours: '평일 8~21시, 토·공휴일 9~18시' },
   강원: { tel: '033-120', hours: '매일 8:30~18:30' },

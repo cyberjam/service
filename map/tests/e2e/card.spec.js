@@ -7,13 +7,15 @@ const DOUBLE_TAP_GAP_MS = 600;
 const FLICK_MS = 80;
 const PINCH_MS = 400;
 
-/** 화면이 바뀌어도 처음 누른 자리를 다시 누른다 */
-const tapTwice = async (page, locator) => {
-  const [x, y] = await centerOf(locator);
+const tapPointTwice = async (page, [x, y]) => {
   await page.touchscreen.tap(x, y);
   await page.waitForTimeout(DOUBLE_TAP_GAP_MS);
   await page.touchscreen.tap(x, y);
 };
+
+/** 화면이 바뀌어도 처음 누른 자리를 다시 누른다 */
+const tapTwice = async (page, locator) =>
+  tapPointTwice(page, await centerOf(locator));
 
 /** 공고 정보 위에서 손가락을 가로로 moveX, 세로로 moveY 만큼 움직인다 */
 const swipeText = async (page, [moveX, moveY], durationMs) => {
@@ -71,6 +73,20 @@ test('사진을 두 번 탭해도 크게 본 사진이 바로 닫히지 않는�
   await expect(
     map.sheet.getByRole('button', { name: '사진 닫기' }).first(),
   ).toBeVisible();
+});
+
+test('지도를 두 번 탭해 카드를 닫아도 그 자리에 나타난 조건은 열리지 않는다', async ({
+  map,
+  page,
+}) => {
+  const colorSelect = page.getByLabel('색상', { exact: true });
+  const colorPoint = await centerOf(colorSelect);
+  await map.startReview();
+  await expect(colorSelect).toBeHidden();
+  await tapPointTwice(page, colorPoint);
+  await expect(map.sheet).toBeHidden();
+  await expect(colorSelect).toBeVisible();
+  await expect(colorSelect).not.toBeFocused();
 });
 
 test('짧게 스와이프하면 공고가 넘어가고 제목부터 읽는다', async ({

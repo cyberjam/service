@@ -228,9 +228,9 @@ export class MapView {
 
   // ── 지명 ───────────────────────────────────────────────────
 
-  /** @param {{ mapX: number, mapY: number }[]} pinAnchors  지명이 가리지 않게 할 핀의 위치 */
-  renderPlaceNames(pinAnchors) {
-    this.#placeNames.render(pinAnchors);
+  /** 인수는 PlaceNameLayer.render 와 같다 */
+  renderPlaceNames(pinAnchors, options) {
+    this.#placeNames.render(pinAnchors, options);
   }
 
   // ── 지도 조작 알림 ─────────────────────────────────────────
@@ -319,6 +319,7 @@ export class MapView {
     this.#placeNames = new PlaceNameLayer({
       map: this.leaflet,
       labels: baseMap.labels,
+      districts: baseMap.regions.districts,
       theme,
     });
     const baseLayer = new BaseMapLayer({
