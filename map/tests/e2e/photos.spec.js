@@ -28,15 +28,18 @@ test.beforeEach(async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
 });
 
-test('사진이 없는 공고에서는 보호소에 바로 전화할 수 있다', async ({
+test('사진이 없는 공고에서는 공식 공고를 열거나 보호소에 전화할 수 있다', async ({
   map,
   page,
 }) => {
   await map.startReview();
   const message = page.locator('.photo-message', {
-    hasText: '사진을 불러올 수 없는 공고예요',
+    hasText: '사진을 받지 못한 공고예요',
   });
   await findCardWith(map, message);
+  await expect(
+    message.getByRole('link', { name: '공식 사이트에서 사진 확인' }),
+  ).toHaveAttribute('href', /protectionDtl\.do\?desertionNo=\d+$/);
   await expect(
     message.getByRole('link', { name: /전화 걸기$/ }),
   ).toHaveAttribute('href', /^tel:[\d-]+$/);

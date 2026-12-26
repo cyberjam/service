@@ -1,6 +1,13 @@
 /** 카드의 사진 영역: 크게 보기, 사진이 없거나 가림 처리한 공고의 안내 */
+import { OFFICIAL_LINKS } from '../../config.js';
 import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
-import { button, element, isActivationKey, setChildren } from '../dom.js';
+import {
+  button,
+  element,
+  externalLink,
+  isActivationKey,
+  setChildren,
+} from '../dom.js';
 import { icon } from '../icons.js';
 import { describeDaysLeft } from './noticeText.js';
 import { createPhotoMessage } from './photoPage.js';
@@ -8,8 +15,7 @@ import { PhotoRoll } from './photoRoll.js';
 
 const CLOSE_ICON_SIZE = 22;
 
-const MISSING_PHOTO_MESSAGE =
-  '사진을 불러올 수 없는 공고예요. 외형은 보호소에 문의하세요.';
+const MISSING_PHOTO_MESSAGE = '사진을 받지 못한 공고예요.';
 const GRAPHIC_PHOTO_MESSAGE = '부상·질병이 노출된 사진이에요.';
 
 const DEADLINE_CLASS = {
@@ -81,14 +87,26 @@ export class PhotoViewer {
 
   #createContents() {
     const { hasPhoto, hasGraphicPhoto } = this.#notice;
-    if (!hasPhoto) {
-      return [createPhotoMessage(MISSING_PHOTO_MESSAGE, this.#phoneNumber)];
-    }
+    if (!hasPhoto) return [this.#createMissingPhotoMessage()];
     if (hasGraphicPhoto && !this.#isRevealed) {
       const revealButton = button('', '사진 보기', () => this.#reveal());
       return [createPhotoMessage(GRAPHIC_PHOTO_MESSAGE, revealButton)];
     }
     return this.#createGallery();
+  }
+
+  /** 공공데이터에서 빠진 사진이 공식 사이트에는 있는 경우가 있다 */
+  #createMissingPhotoMessage() {
+    const officialLink = externalLink(
+      '',
+      '공식 사이트에서 사진 확인',
+      OFFICIAL_LINKS.notice(this.#notice.id),
+    );
+    return createPhotoMessage(
+      MISSING_PHOTO_MESSAGE,
+      officialLink,
+      this.#phoneNumber,
+    );
   }
 
   #reveal() {
