@@ -6,7 +6,7 @@ import { expect, test } from './support/test.js';
 const MORE_RECORDS = '**/more.json';
 
 const openGuide = (page) =>
-  page.getByRole('button', { name: '관할 보호소 연락처·대응 방법' }).click();
+  page.getByRole('button', { name: '보호소 연락처' }).click();
 
 const callLink = (map) =>
   map.sheet.getByRole('link', { name: /전화 걸기$/ }).first();

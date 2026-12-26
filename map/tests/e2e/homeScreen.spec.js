@@ -55,8 +55,8 @@ test('iOS 홈 화면 앱은 추가할 때의 주소보다 나중에 바꾼 실�
   await map.open();
   await map.searchPlace(CROWDED_TOWN);
   const launchUrl = page.url();
-  await map.speciesButton('강아지').click();
-  await map.radiusButton(5).click();
+  await map.selectSpecies('강아지');
+  await map.selectRadius(5);
 
   await page.goto('about:blank');
   await map.open(launchUrl);

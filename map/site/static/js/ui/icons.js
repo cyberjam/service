@@ -25,6 +25,25 @@ const ICONS = {
       'S13.8 4 15 4Z',
     style: FILLED,
   },
+  calendar: {
+    path:
+      'M7 5.5h10a3 3 0 0 1 3 3V17a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V8.5' +
+      'a3 3 0 0 1 3-3ZM4 10.5h16M8.5 3.5v3.5M15.5 3.5v3.5',
+    style: OUTLINED,
+  },
+  range: {
+    path:
+      'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0Z' +
+      'M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z',
+    style: OUTLINED,
+  },
+  features: {
+    path:
+      'M4 8h9M18 8h2M4 16h2M11 16h9' +
+      'M18 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z' +
+      'M11 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
+    style: OUTLINED,
+  },
   play: { path: 'M8 5.2v13.6L19 12 8 5.2Z', style: FILLED },
   pause: { path: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', style: FILLED },
   close: { path: 'M6 6l12 12M18 6 6 18', style: OUTLINED },

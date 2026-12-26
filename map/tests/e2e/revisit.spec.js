@@ -5,7 +5,7 @@ import { expect, test } from './support/test.js';
 
 const selectLossConditions = async (map) => {
   await map.searchPlace(CROWDED_TOWN);
-  await map.speciesButton('강아지').click();
+  await map.selectSpecies('강아지');
   await map.selectLostDay(5);
 };
 
@@ -33,13 +33,9 @@ test('새로고침해도 실종 조건과 응답이 남는다', async ({ map, pa
   await expect(page.getByRole('button', { name: '제외 1마리' })).toBeVisible();
 });
 
-test('공유 링크를 열면 같은 실종 조건이 나온다', async ({
-  map,
-  page,
-  browser,
-}) => {
+test('공유 링크를 열면 같은 실종 조건이 나온다', async ({ map, browser }) => {
   await selectLossConditions(map);
-  await page.getByRole('button', { name: '지도 공유' }).click();
+  await map.shareMap();
   await expect(map.toast).toHaveText('대화창에 붙여 넣을 메시지를 복사했어요');
   const link = (await map.readClipboard()).split('\n').at(-1);
 
@@ -58,7 +54,7 @@ test('카드를 닫은 화면에 공유 링크를 붙여 넣어도 그 조건을
 }) => {
   await selectLossConditions(map);
   const familyLink = page.url().replace('radius=10', 'radius=5');
-  await map.radiusButton(30).click();
+  await map.selectRadius(30);
   await map.startReview();
   await map.closeSheet();
 
@@ -76,7 +72,7 @@ test('북마크로 다시 열면 나중에 고친 조건을 유지하고, 링크
   const bookmark = page.url();
   const bookmarked = await readLossConditions(map);
   await map.selectLostDay(9);
-  await map.radiusButton(5).click();
+  await map.selectRadius(5);
   const conditions = await readLossConditions(map);
 
   await page.goto('about:blank');
@@ -98,8 +94,8 @@ test('다른 탭에서 다른 조건을 찾아도, 새로고침한 탭은 주소
 
   const otherMap = new MapPage(await context.newPage());
   await otherMap.open();
-  await otherMap.speciesButton('고양이').click();
-  await otherMap.radiusButton(5).click();
+  await otherMap.selectSpecies('고양이');
+  await otherMap.selectRadius(5);
 
   await map.reload();
   expect(await readLossConditions(map)).toEqual(conditions);
@@ -113,7 +109,7 @@ test('링크를 열었다가 되돌린 뒤 같은 링크를 다시 열어도 적
 }) => {
   await selectLossConditions(map);
   const familyLink = page.url().replace('radius=10', 'radius=5');
-  await map.radiusButton(30).click();
+  await map.selectRadius(30);
 
   await map.open(familyLink);
   await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 5km`);

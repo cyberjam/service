@@ -3,7 +3,7 @@ import { expect, test } from './support/test.js';
 
 test.beforeEach(async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
-  await map.speciesButton('강아지').click();
+  await map.selectSpecies('강아지');
 });
 
 test('겹친 핀을 누르면 나뉘고, 나뉜 핀을 누르면 카드가 열린다', async ({
@@ -35,6 +35,7 @@ test('특징을 고르면 공고를 빼지 않고 비슷한 순으로 보여 준
 }) => {
   const count = await map.readCount();
   const chips = page.locator('#filter-chips .chip');
+  await map.openPopover('filter-chips');
   const sexSelect = page.getByRole('combobox', { name: '성별' });
   // 전국 공고 수를 적으면 거르는 조건처럼 보인다
   await expect(sexSelect).not.toContainText('(');
@@ -117,7 +118,7 @@ test('카드를 다시 열고 뒤로 가도 그사이 바꾼 조건은 남는다
 }) => {
   await map.startReview();
   await map.closeSheet();
-  await map.radiusButton(30).click();
+  await map.selectRadius(30);
   await map.startReview();
   await map.reload();
   await map.startReview();

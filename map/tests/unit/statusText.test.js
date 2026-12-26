@@ -196,7 +196,11 @@ const buttonsFor = (facts) => {
 test('확인할 공고가 있으면 공고 확인을 먼저 권한다', () => {
   assert.deepEqual(buttonsFor(), [
     { label: '공고 확인하기', opensGuide: false },
-    { label: '관할 보호소 연락처·대응 방법', opensGuide: true },
+    {
+      label: '관할 보호소 연락처·대응 방법',
+      dockLabel: '보호소 연락처',
+      opensGuide: true,
+    },
   ]);
 });
 
@@ -238,7 +242,8 @@ test('지도에서 빠진 공고가 있으면 후보와 보류 버튼에 함께 
   assert.deepEqual(
     [noVanished, oneVanished, allVanished].map(candidateLabel),
     ['', '1마리 상태 확인 필요', '상태 확인 필요'].map((note) => ({
-      text: '우리 아이 후보 3마리',
+      prefix: '우리 아이 ',
+      text: '후보 3마리',
       note,
     })),
   );

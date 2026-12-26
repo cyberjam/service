@@ -30,6 +30,7 @@ import { copyText } from './ui/dom.js';
 import { DoubleTapGuard } from './ui/doubleTapGuard.js';
 import { FilterChips } from './ui/filterChips.js';
 import { MARKED_TEXT } from './ui/markedText.js';
+import { Popovers } from './ui/popovers.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -206,6 +207,7 @@ export class App {
     if (this.mapView.canSplit(notices)) {
       this.closeSheet();
       this.zoomSteps.add();
+      this.statusPanel.restoreDock();
       this.mapView.zoomToSplit(notices);
       return;
     }
@@ -340,6 +342,7 @@ export class App {
     this.searchBox = new SearchBox(this);
     this.filterChips = new FilterChips(this);
     this.statusPanel = new StatusPanel(this);
+    this.popovers = new Popovers(() => this.statusPanel.unfold());
     this.sheet = new Sheet(this, sheetNode);
     // 돌아온 주소에는 화면을 열 때의 실종 조건이 담겨 있다
     this.backButton = new BackButton(() => this.#addressBar.write());
@@ -350,7 +353,10 @@ export class App {
   }
 
   #connectMap() {
-    this.mapView.onMoveEnd(() => this.renderPins());
+    this.mapView.onMoveEnd(() => {
+      this.renderPins();
+      this.statusPanel.settle();
+    });
     this.mapView.onRefitNeeded(() => this.#fitMap());
     this.mapView.onBackgroundTap(() => this.closeSheet());
     this.mapView.onPress(() => {
@@ -416,6 +422,7 @@ export class App {
   /** @param {{ animate: boolean }} [motion] */
   #fitMap(motion) {
     this.zoomSteps.clear();
+    this.statusPanel.restoreDock();
     const { place, radiusKm } = this.state;
     if (!place) {
       this.mapView.showCountry(motion);

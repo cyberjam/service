@@ -15,7 +15,7 @@ test('동 이름으로 실종 위치를 지정하면 주변 공고를 보여 준
   expect(await map.readCount()).toBeGreaterThan(0);
   await expect(page.locator('.lost-marker')).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '관할 보호소 연락처·대응 방법' }),
+    page.getByRole('button', { name: '보호소 연락처' }),
   ).toBeVisible();
 });
 
@@ -42,7 +42,7 @@ test('동물 종류와 실종일을 고르면 해당하는 공고만 남는다',
   const totalCount = await map.readCount();
   await expect(page.getByText('동물 종류와 실종일을 선택하세요')).toBeVisible();
 
-  await map.speciesButton('강아지').click();
+  await map.selectSpecies('강아지');
   await expect(map.speciesButton('강아지')).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -58,17 +58,17 @@ test('동물 종류와 실종일을 고르면 해당하는 공고만 남는다',
 
 test('반경을 바꿀 수 있다', async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
-  await map.radiusButton(30).click();
+  await map.selectRadius(30);
   await expect(map.radiusButton(30)).toHaveAttribute('aria-pressed', 'true');
   await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 30km`);
 });
 
-test('버튼으로 지도를 확대하고 축소할 수 있다', async ({ map, page }) => {
+test('버튼으로 지도를 확대하고 축소할 수 있다', async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
   const initialWidth = await map.readSearchAreaWidth();
-  await page.getByRole('button', { name: '지도 확대' }).click();
+  await map.pressZoom('지도 확대');
   expect(await map.readSearchAreaWidth()).toBeGreaterThan(initialWidth);
-  await page.getByRole('button', { name: '지도 축소' }).click();
+  await map.pressZoom('지도 축소');
   expect(await map.readSearchAreaWidth()).toBeCloseTo(initialWidth, 0);
 });
 
@@ -99,6 +99,7 @@ test('지도를 오른쪽 클릭해 실종 위치를 지정할 수 있다', asyn
 });
 
 test('조건 칩을 옆으로 밀면 가려진 칩이 보인다', async ({ map, page }) => {
+  await map.waitUntilReady();
   const chips = page.locator('#filter-chips .chip');
   const swipeToEnd = async () => {
     const [x, y] = await centerOf(chips.first());
@@ -107,8 +108,6 @@ test('조건 칩을 옆으로 밀면 가려진 칩이 보인다', async ({ map, 
     await drag(page, { from: start, to: [start[0] - 280, y] });
     await expect(chips.last()).toBeInViewport({ ratio: 1 });
   };
-  await swipeToEnd();
-  await map.searchPlace(CROWDED_TOWN);
   await swipeToEnd();
 });
 
@@ -130,6 +129,7 @@ test('조건을 선택하면 터치 화면에서는 선택창이 다시 열리�
   page,
 }) => {
   await map.searchPlace(CROWDED_TOWN);
+  await map.openPopover('filter-chips');
   const colorSelect = page.getByLabel('색상');
   await colorSelect.focus();
   await colorSelect.selectOption({ label: '흰색' });

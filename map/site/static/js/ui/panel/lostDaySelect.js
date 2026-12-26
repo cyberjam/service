@@ -1,5 +1,7 @@
 import { setChildren } from '../dom.js';
 import { drawOnChange } from '../drawOnChange.js';
+import { icon } from '../icons.js';
+import { dockLabel } from './dockLabel.js';
 import {
   listLostDayOptions,
   lostDayLabel,
@@ -28,6 +30,7 @@ export class LostDaySelect {
 
   constructor(app) {
     this.#app = app;
+    this.#box.prepend(icon('calendar'));
     this.#select.addEventListener('change', () =>
       app.setLostDay(this.#options[this.#select.selectedIndex]),
     );
@@ -38,6 +41,7 @@ export class LostDaySelect {
     this.#drawOptions(listLostDayOptions(catalog.meta, state));
     this.#select.value = lostDayValue(state);
     this.#box.classList.toggle('selected', state.lostDay !== '');
-    this.#label.textContent = lostDayLabel(state);
+    const label = lostDayLabel(state);
+    setChildren(this.#label, ...dockLabel(label, label.replace(/ 실종$/, '')));
   }
 }

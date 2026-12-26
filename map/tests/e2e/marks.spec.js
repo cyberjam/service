@@ -168,7 +168,7 @@ test('카드를 닫았다가 다시 열면 보던 공고부터 이어서 본다'
   await expect(map.sheetTitle).toContainText(`거리순 2 / ${count}`);
   await map.closeSheet();
 
-  await map.speciesButton('강아지').click();
+  await map.selectSpecies('강아지');
   await expect(map.nextButton).toHaveText('공고 확인하기');
 });
 

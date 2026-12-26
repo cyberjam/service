@@ -1,8 +1,17 @@
 import { LARGEST_RADIUS_KM, RADIUS_STEPS_KM } from '../../config.js';
+import { countAppearance } from '../../domain/appearance.js';
+import { SPECIES_LABEL } from '../../domain/notice.js';
+import { setChildren } from '../dom.js';
 import { ChoiceGroup } from './choiceGroup.js';
+import { DockItem } from './dockItem.js';
+import { dockLabel } from './dockLabel.js';
 import { LostDaySelect } from './lostDaySelect.js';
 import { SPECIES_CHOICES } from './speciesChoices.js';
-import { missingConditionText, nextActions } from './statusText.js';
+import {
+  missingConditionText,
+  nextActions,
+  rejectedLabel,
+} from './statusText.js';
 
 /** 폭을 아끼려고 단위는 마지막 버튼에만 붙인다 */
 const RADIUS_CHOICES = RADIUS_STEPS_KM.map((radiusKm) => ({
@@ -23,6 +32,9 @@ export class NearbyControls {
 
   #secondaryButton = document.getElementById('secondary-action');
 
+  /** 하단 바가 있는 화면에서만 보인다. 다른 화면에서는 조건 칩 앞에 있다(filterChips.js) */
+  #rejectedButton = document.getElementById('rejected-button');
+
   /** 지금 버튼에 연결된 동작. nextActions 의 결과 */
   #actions;
 
@@ -31,6 +43,21 @@ export class NearbyControls {
   #radiusChoices;
 
   #lostDaySelect;
+
+  #speciesItem = new DockItem(document.getElementById('species-toggle'), {
+    iconName: 'paw',
+    name: '종류',
+  });
+
+  #radiusItem = new DockItem(document.getElementById('radius-toggle'), {
+    iconName: 'range',
+    name: '반경',
+  });
+
+  #featuresItem = new DockItem(document.getElementById('features-toggle'), {
+    iconName: 'features',
+    name: '특징',
+  });
 
   constructor(app) {
     this.#app = app;
@@ -51,6 +78,7 @@ export class NearbyControls {
     this.#secondaryButton.addEventListener('click', () =>
       this.#run(this.#actions.secondary),
     );
+    this.#rejectedButton.addEventListener('click', () => app.openRejected());
   }
 
   hide() {
@@ -59,13 +87,35 @@ export class NearbyControls {
 
   /** @param {object} nearby  summarizeNearby 의 결과 */
   render(nearby) {
-    const { state } = this.#app;
+    const { state, finder } = this.#app;
     this.#node.hidden = false;
     this.#renderQuestion(missingConditionText(state));
     this.#speciesChoices.render(state.species);
     this.#radiusChoices.render(state.radiusKm);
     this.#lostDaySelect.render();
+    this.#renderDockItems(state);
     this.#renderActions(nextActions(nearby));
+    this.#renderDockCount(nearby);
+    this.#renderRejected(finder.rejected().length);
+  }
+
+  #renderRejected(count) {
+    this.#rejectedButton.hidden = count === 0;
+    this.#rejectedButton.textContent = rejectedLabel(count);
+  }
+
+  #renderDockItems({ species, radiusKm, appearance }) {
+    const featureCount = countAppearance(appearance);
+    this.#speciesItem.render(SPECIES_LABEL[species] ?? '');
+    this.#radiusItem.render(`${radiusKm}km`);
+    this.#featuresItem.render(featureCount > 0 ? `${featureCount}개` : '');
+  }
+
+  /** 하단 바에는 제목이 없어 마리 수를 버튼에 적는다(dock.css) */
+  #renderDockCount({ unansweredCount }) {
+    const { dataset } = this.#primaryButton;
+    if (this.#actions.primary.opensGuide) delete dataset.count;
+    else dataset.count = unansweredCount;
   }
 
   #renderActions(actions) {
@@ -73,7 +123,10 @@ export class NearbyControls {
     this.#actions = actions;
     this.#primaryButton.textContent = primary.label;
     this.#secondaryButton.hidden = secondary === null;
-    this.#secondaryButton.textContent = secondary?.label ?? '';
+    if (secondary) {
+      const { label, dockLabel: shortLabel } = secondary;
+      setChildren(this.#secondaryButton, ...dockLabel(label, shortLabel));
+    }
   }
 
   #run({ opensGuide }) {
