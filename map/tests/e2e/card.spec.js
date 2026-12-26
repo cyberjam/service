@@ -87,9 +87,12 @@ test('크게 본 사진이 화면을 덮는 동안에는 뒤의 버튼에 포커
   await holdButton.focus();
   await expect(holdButton).not.toBeFocused();
 
-  // 넓은 화면에서는 사진 옆의 카드를 계속 쓸 수 있다
+  // 넓은 화면에서는 사진 옆의 카드만 계속 쓸 수 있다
   const phoneSize = page.viewportSize();
+  const searchInput = page.locator('#search-input');
   await page.setViewportSize(PC_SIZE);
+  await searchInput.focus();
+  await expect(searchInput).not.toBeFocused();
   await holdButton.focus();
   await expect(holdButton).toBeFocused();
 

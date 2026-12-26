@@ -54,6 +54,16 @@
   }
 }
 
+/* 공고 상세가 화면 오른쪽에 뜨면, 카드를 가리지 않게 왼쪽에 남은 자리의 가운데에 띄운다 */
+@media (min-width: 820px) and (min-height: 521px),
+  (min-width: 560px) and (max-height: 520px) {
+  .sheet-open #toast {
+    left: calc((100% - var(--sheet-space)) / 2);
+    flex-wrap: wrap;
+    max-width: calc(100% - var(--sheet-space) - 32px);
+  }
+}
+
 /* ── 로딩 화면과 자바스크립트 안내 ── */
 
 #loading,

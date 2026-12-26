@@ -2,6 +2,8 @@ import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
 import { centerOf } from './support/touch.js';
 
+const TABLET_SIZE = { width: 820, height: 1180 };
+
 test.beforeEach(async ({ map }) => {
   await map.searchPlace(CROWDED_TOWN);
 });
@@ -40,4 +42,18 @@ test('되돌리기를 두 번 탭해도 그 자리에 다시 나타난 버튼은
   await page.touchscreen.tap(x, y);
   await map.waitForDoubleTapGuard();
   await expect(map.sheet).toBeHidden();
+});
+
+test('카드가 오른쪽에 뜨는 넓은 화면에서는 알림이 카드를 가리지 않는다', async ({
+  map,
+  page,
+}) => {
+  await page.setViewportSize(TABLET_SIZE);
+  await map.startReview();
+  await page.locator('.thumb').last().click();
+  await page.keyboard.press('ArrowRight');
+  await expect(map.toast).toContainText('마지막 공고예요');
+  const toast = await map.toast.boundingBox();
+  const sheet = await map.sheet.boundingBox();
+  expect(toast.x + toast.width).toBeLessThanOrEqual(sheet.x);
 });

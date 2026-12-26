@@ -51,14 +51,15 @@ test('사진이 화면 전체를 덮는 동안 사진과 알림을 뺀 나머지
   assert.deepEqual(listInert(root), []);
 });
 
-test('사진 옆에 카드가 보이는 넓은 화면에서는 막지 않는다', () => {
+test('사진 옆에 카드가 보이는 넓은 화면에서는 카드를 뺀 나머지를 막는다', () => {
   const { photo, root, setWidth } = createPage();
   const release = blockCoveredPage(photo, root);
   setWidth(PC_WIDTH, 800);
-  assert.deepEqual(listInert(root), []);
+  assert.deepEqual(listInert(root), ['map']);
   setWidth(PHONE_WIDTH, PHONE_WIDTH);
   assert.deepEqual(listInert(root), ['map', 'header', 'details']);
   release();
+  assert.deepEqual(listInert(root), []);
 });
 
 test('사진이 작아진 뒤에는 창의 크기가 바뀌어도 막지 않는다', () => {
