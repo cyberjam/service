@@ -1,39 +1,24 @@
 /** 관할 보호소 연락처 항목의 문구 */
+import { findCallCenter } from '../../domain/callCenters.js';
 import {
   CONTACT_BASIS,
   hasResponsibleShelter,
 } from '../../domain/shelterDirectory.js';
 import { joinText } from './guideText.js';
 
-/** 120 민원 전화로 안내하는 지역 */
-const CALL_CENTER_REGIONS = ['서울', '인천'];
+const COUNSELING_CENTER = {
+  name: '동물보호상담센터',
+  tel: '1577-0954',
+  hours: '평일 9~18시, 공휴일 휴무',
+};
 
-const CALL_CENTER = {
-  name: '120',
-  note: ['연결이 안 되면 ', { label: '120', tel: '120' }, '에 문의하세요. '],
-};
-const DISTRICT_OFFICE = {
-  name: '시·군·구청',
-  note: [
-    '야간·휴일에는 시·군·구청 당직실에 유기동물 담당자 연결을 요청하세요. ',
-  ],
-};
-const COUNSELING_CENTER_NOTE = [
-  '동물보호상담센터 ',
-  { label: '1577-0954', tel: '1577-0954' },
-  ' (평일 9~18시, 공휴일 휴무)',
-];
+const DISTRICT_OFFICE = '시·군·구청';
+const NIGHT_ADVICE = `야간·휴일에는 ${DISTRICT_OFFICE} 당직실에 유기동물 담당자 연결을 요청하세요.`;
 
 const SHELTER_REQUEST = joinText(
   '“비슷한 동물이 입소하면 연락해 주세요”라고 요청해 두세요.',
   '공고 등록 전에 이미 입소했을 수도 있어요.',
 );
-
-/** 관할 보호소를 모르거나 연결되지 않을 때 문의할 공공기관 */
-const findPublicOffice = ({ district }) =>
-  CALL_CENTER_REGIONS.some((region) => district.startsWith(region))
-    ? CALL_CENTER
-    : DISTRICT_OFFICE;
 
 /** 관할 보호소를 찾았거나 아직 조회 중일 때의 할 일 */
 export const CALL_SHELTER_TASK = {
@@ -44,9 +29,10 @@ export const CALL_SHELTER_TASK = {
 /** 할 일의 제목과 설명. 관할 보호소를 찾지 못했으면 관할을 문의할 곳을 안내한다 */
 export const describeContactTask = (contacts, situation) => {
   if (hasResponsibleShelter(contacts)) return CALL_SHELTER_TASK;
-  const { firstDayText, shortDistrictName } = situation;
+  const { firstDayText, shortDistrictName, district } = situation;
+  const officeName = findCallCenter(district)?.name ?? DISTRICT_OFFICE;
   return {
-    title: `${findPublicOffice(situation).name}에 관할 보호소 문의`,
+    title: `${officeName}에 관할 보호소 문의`,
     text: joinText(
       `${firstDayText} 이후 ${shortDistrictName} 공고가 없어 관할 보호소를 특정할 수 없어요.`,
       SHELTER_REQUEST,
@@ -54,11 +40,16 @@ export const describeContactTask = (contacts, situation) => {
   };
 };
 
-/** 보호소와 연결되지 않을 때 문의할 연락처. 문자열과 전화 링크({ label, tel })를 섞은 배열이다 */
-export const describePublicOffice = (situation) => [
-  ...findPublicOffice(situation).note,
-  ...COUNSELING_CENTER_NOTE,
-];
+/**
+ * 보호소와 통화할 수 없을 때 문의할 공공기관. 먼저 문의할 곳부터 담는다.
+ * @returns {{ name: string, tel: string, hours: string }[]}
+ */
+export const listPublicOffices = ({ district }) =>
+  [findCallCenter(district), COUNSELING_CENTER].filter(Boolean);
+
+/** 야간·휴일에 받는 민원 전화가 없는 지역에만 당직실을 안내한다. 필요 없으면 null */
+export const describeNightContact = ({ district }) =>
+  findCallCenter(district)?.isAlwaysAnswered ? null : NIGHT_ADVICE;
 
 /** 관할 보호소를 찾지 못했으면 가까운 보호소로 대신 안내한다 */
 export const contactKind = ({ basis }) =>

@@ -23,6 +23,8 @@ const ROAD_ADDRESS_QUESTION =
   '도로명 주소는 지원하지 않아요. 동·역 이름으로 검색하거나 아래에서 선택하세요.';
 const notFoundQuestion = (quote) =>
   `‘${quote}’ 검색 결과가 없어요. 유사한 지명에서 선택하세요.`;
+const buildingQuestion = (quote) =>
+  `‘${quote}’ 검색 결과가 없어요. 아파트·학교 이름 대신 동 또는 역 이름으로 검색하세요(예: 정자동).`;
 
 const search = (text) => {
   const { places, question, message } = searchPlaces(placeIndex, text);
@@ -156,6 +158,17 @@ test('일치하는 곳이 없으면 유사한 곳을 제시하며 되묻는다',
   );
 });
 
+test('아파트나 학교 이름이면 동 또는 역 이름으로 검색하도록 안내한다', () => {
+  assertAsked(
+    {
+      동신아파트: '경기 안성시 동신리',
+      대유평중학교: '전북 무주군 대유리',
+      석촌호수: '서울 송파구 석촌동',
+    },
+    buildingQuestion,
+  );
+});
+
 test('유사한 곳은 같은 시·도의 동명 지역이나 소속 지역을 제시한다', () => {
   assert.deepEqual(search('인천 연수구 삼산면').names, ['인천 강화군 삼산면']);
   assertListed({
@@ -214,8 +227,16 @@ test('지명으로 볼 수 없거나 이름 중간만 일치하는 입력은 결
   );
 });
 
-test('결과는 최대 8곳이다', () => {
+test('동명 지역이 많아 8곳만 제시하면 빠진 곳을 찾는 검색어를 예로 든다', () => {
+  const exampleFor = (text) => searchPlaces(placeIndex, text).narrowerExample;
   assert.equal(search('중앙동').names.length, 8);
+  assert.equal(exampleFor('중앙동'), '오산시 중앙동');
+  assert.deepEqual(search('오산시 중앙동').names, ['경기 오산시 중앙동']);
+  assert.equal(exampleFor('신월동'), '양천구 신월동');
+  // 모두 제시했거나, 이름의 일부만 같은 곳이 빠졌으면 예를 들지 않는다
+  assert.equal(exampleFor('신사동'), '');
+  assert.equal(search('강남').names.length, 8);
+  assert.equal(exampleFor('강남'), '');
 });
 
 test('관공서 이름은 관할 시·군·구로 보고, 이름이 같은 역이 있으면 역으로 본다', () => {

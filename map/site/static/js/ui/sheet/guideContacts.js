@@ -7,7 +7,8 @@ import {
   contactKind,
   describeContact,
   describeContactTask,
-  describePublicOffice,
+  describeNightContact,
+  listPublicOffices,
 } from './guideContactText.js';
 
 /** 추가 자료가 이보다 늦으면 먼저 받은 공고만으로 보호소를 안내한다 */
@@ -32,8 +33,12 @@ const createPhoneLine = (app, shelter) =>
     'div',
     'phone-line',
     element('strong', '', shelter.tel),
-    createCallLink(app, shelter),
-    createCopyButton(app, shelter),
+    element(
+      'div',
+      'phone-buttons',
+      createCallLink(app, shelter),
+      createCopyButton(app, shelter),
+    ),
   );
 
 const createLoadingRow = () => element('li', '', '연락처 조회 중…');
@@ -57,15 +62,40 @@ const createContactRow = (app, contact, situation) =>
     createPhoneLine(app, contact.shelter),
   );
 
-const createPart = (part) =>
-  typeof part === 'string' ? part : telLink('', part.label, part.tel);
+/** 번호를 그대로 적은 버튼. 화면 낭독기에서는 번호만으로 용도를 알 수 없어 이름을 붙인다 */
+const createNumberButton = ({ name, tel }) => {
+  const link = telLink('', tel, tel);
+  link.setAttribute('aria-label', `${name} ${tel}`);
+  return link;
+};
 
-const createContent = ({ title, text }, rows, situation) => [
-  element('b', '', title),
-  element('p', '', text),
-  element('ul', 'detail-list', ...rows),
-  element('p', 'note', ...describePublicOffice(situation).map(createPart)),
-];
+const createOfficeLine = (office, title, detail) =>
+  element(
+    'div',
+    'office-line',
+    element('div', '', element('b', '', title), element('small', '', detail)),
+    createNumberButton(office),
+  );
+
+/** 보호소가 전화를 받지 않을 때 바로 걸 곳 */
+const createFallbackLine = (situation) => {
+  const [office] = listPublicOffices(situation);
+  const detail = `${office.name} (${office.hours})`;
+  return createOfficeLine(office, '전화를 안 받으면', detail);
+};
+
+const createContent = ({ title, text }, rows, situation) => {
+  const nightAdvice = describeNightContact(situation);
+  return [
+    element('b', '', title),
+    element('p', '', text),
+    element('ul', 'detail-list', ...rows),
+    ...listPublicOffices(situation).map((office) =>
+      createOfficeLine(office, office.name, office.hours),
+    ),
+    nightAdvice && element('p', 'note', nightAdvice),
+  ];
+};
 
 const createLoadedContent = (app, contacts, situation) => {
   const task = describeContactTask(contacts, situation);
@@ -101,7 +131,7 @@ const watchContacts = (app, district, { moreRecordsRequest, onFound }) => {
  * @param {GuideSituation} situation
  * @param {Promise<object>} moreRecordsRequest  보호 종료 공고와 공식 보호소 목록. 받지 못하면 빈 객체
  * @returns {{ first: HTMLElement, item: HTMLElement }}
- *   first 는 가장 먼저 전화할 보호소, item 은 모든 보호소를 안내하는 체크리스트 항목
+ *   first 는 가장 먼저 전화할 보호소와 그다음에 걸 곳, item 은 모든 연락처를 안내하는 체크리스트 항목
  */
 export const createContacts = (app, situation, moreRecordsRequest) => {
   const loadingContent = createContent(
@@ -109,15 +139,21 @@ export const createContacts = (app, situation, moreRecordsRequest) => {
     [createLoadingRow()],
     situation,
   );
-  const first = element('ul', 'detail-list', createLoadingRow());
+  const firstList = element('ul', 'detail-list', createLoadingRow());
   const item = element('li', '', ...loadingContent);
   const onFound = (contacts) => {
     const firstRows = contacts
       .slice(0, 1)
       .map((contact) => createFirstRow(app, contact));
-    setChildren(first, ...firstRows);
+    setChildren(firstList, ...firstRows);
     setChildren(item, ...createLoadedContent(app, contacts, situation));
   };
   watchContacts(app, situation.district, { moreRecordsRequest, onFound });
+  const first = element(
+    'div',
+    'first-contact',
+    firstList,
+    createFallbackLine(situation),
+  );
   return { first, item };
 };

@@ -48,8 +48,8 @@ test('공유 링크를 열면 같은 실종 조건이 나온다', async ({
 }) => {
   await selectLossConditions(map);
   await page.getByRole('button', { name: '지도 공유' }).click();
-  await expect(map.toast).toHaveText('링크를 복사했어요');
-  const link = await map.readClipboard();
+  await expect(map.toast).toHaveText('대화창에 붙여 넣을 메시지를 복사했어요');
+  const link = (await map.readClipboard()).split('\n').at(-1);
 
   const familyContext = await browser.newContext();
   const familyMap = new MapPage(await familyContext.newPage());

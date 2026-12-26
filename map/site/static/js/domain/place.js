@@ -28,6 +28,17 @@ export const toDistrictName = (name) => name.split(' ').slice(0, 2).join(' ');
 export const shortPlaceName = (place) =>
   place.type === PLACE_TYPE.POINT ? place.name : place.name.split(' ').pop();
 
+/**
+ * 검색창에 표시할 이름. 좁은 화면에서 뒤가 잘려도 동 이름이 보이게 앞에 둔다.
+ * '경기 수원시 장안구 정자동' → '정자동 (수원시 장안구)'
+ */
+export const describePlace = (place) => {
+  const regions = place.name.split(' ').slice(0, -1);
+  const isSingleName = place.type === PLACE_TYPE.POINT || regions.length === 0;
+  if (isSingleName) return place.name;
+  return `${shortPlaceName(place)} (${regions.slice(-2).join(' ')})`;
+};
+
 /** 검색 범위 이름. '연남동 반경 10km', '고양시 및 반경 10km' */
 export const describeArea = (place, radiusKm) => {
   if (!isDistrict(place)) return `${shortPlaceName(place)} 반경 ${radiusKm}km`;

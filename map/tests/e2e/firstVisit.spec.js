@@ -15,7 +15,7 @@ test('보호 중인 동물 수와 발견 위치의 핀을 보여 준다', async 
 test('찾기 버튼을 누르면 실종 위치를 입력할 수 있다', async ({ map, page }) => {
   await page.getByRole('button', { name: '실종 반려동물 찾기' }).click();
   await expect(map.searchInput).toBeFocused();
-  await expect(page.getByText('동 또는 역 이름을 입력하세요')).toBeVisible();
+  await expect(map.resultList).toContainText('동 또는 역 이름을 입력하세요');
 });
 
 test('종류를 고르면 전체 공고를 거른다', async ({ map, page }) => {

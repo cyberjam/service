@@ -2,6 +2,7 @@
 import { OFFICIAL_LINKS } from '../../config.js';
 import { SPECIES } from '../../domain/notice.js';
 import { REFRESH_SCHEDULE_TEXT } from '../../domain/refreshSchedule.js';
+import { KEEP_LINK_ADVICE } from '../homeScreen.js';
 import { hasOfficialSiteLink, officialSiteLink } from './guideActions.js';
 import { joinText } from './guideText.js';
 
@@ -31,12 +32,19 @@ export const describeLossReport = ({ daysSinceLost }) => ({
     `동물등록이 된 경우 ${LOSS_REPORT_DAYS}일 이내 분실신고가 의무예요.`,
     daysSinceLost >= LOSS_REPORT_DAYS &&
       `${LOSS_REPORT_DAYS}일이 지났어도 지금 신고하세요.`,
-    '분실 게시판은 별도이니 사진과 연락처를 함께 등록하세요.',
-    '모두 로그인이 필요해요.',
+    '분실 게시판은 별도이니 로그인 후 사진과 연락처를 함께 등록하세요.',
   ),
   links: [
-    { label: '분실신고 (등록 동물)', href: OFFICIAL_LINKS.lossReport },
-    { label: '분실 게시판', href: OFFICIAL_LINKS.lossBoard },
+    {
+      label: '분실신고 (등록 동물)',
+      href: OFFICIAL_LINKS.lossReport,
+      note: '로그인하면 ‘등록변경 신고하기’가 열려요.',
+    },
+    {
+      label: '분실 게시판',
+      href: OFFICIAL_LINKS.lossBoard,
+      note: '공식 메뉴 이름은 ‘반려동물 분실 신고’예요.',
+    },
   ],
 });
 
@@ -55,7 +63,9 @@ export const describeRecheck = (situation) => ({
   text: joinText(
     `공고는 ${REFRESH_SCHEDULE_TEXT} 갱신돼요.`,
     '주말·연휴에는 공고 등록이 지연돼요.',
-    '이 페이지를 북마크하거나 홈 화면에 추가하면 다음 방문 때 신규 공고부터 보여 드려요.',
+    situation.isInAppBrowser
+      ? KEEP_LINK_ADVICE
+      : '이 페이지를 북마크하거나 홈 화면에 추가하면 다음 방문 때 신규 공고부터 보여 드려요.',
   ),
   // 위쪽 버튼에 같은 링크가 있으면 반복하지 않는다
   links: hasOfficialSiteLink(situation)

@@ -25,10 +25,25 @@ test('분실신고 기한이 지났으면 지금이라도 신고하도록 안내
   assert.doesNotMatch(textAfter(null), overdue);
 });
 
+test('분실신고와 게시판 링크에는 공식 사이트에서 쓰는 이름을 덧붙인다', () => {
+  const { links } = describeLossReport({ daysSinceLost: 0 });
+  assert.deepEqual(
+    links.map(({ label, note }) => [label, note]),
+    [
+      ['분실신고 (등록 동물)', '로그인하면 ‘등록변경 신고하기’가 열려요.'],
+      ['분실 게시판', '공식 메뉴 이름은 ‘반려동물 분실 신고’예요.'],
+    ],
+  );
+});
+
 test('재확인 항목은 갱신 주기와 다시 방문하는 방법을 안내한다', () => {
   const { text } = describeRecheck(createSituation());
   assert.ok(text.includes(`${REFRESH_SCHEDULE_TEXT} 갱신돼요`));
   assert.match(text, /북마크하거나 홈 화면에 추가하면/);
+
+  const inApp = describeRecheck(createSituation({ isInAppBrowser: true }));
+  assert.match(inApp.text, /‘나와의 채팅’에 보내 두면/);
+  assert.doesNotMatch(inApp.text, /북마크/);
 });
 
 test('공식 사이트 링크는 위쪽 버튼에 없을 때만 넣는다', () => {

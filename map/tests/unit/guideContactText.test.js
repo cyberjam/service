@@ -6,33 +6,46 @@ import {
   contactKind,
   describeContact,
   describeContactTask,
-  describePublicOffice,
+  describeNightContact,
+  listPublicOffices,
 } from '../../site/static/js/ui/sheet/guideContactText.js';
 import { createSituation } from './support/guideSituation.js';
 
 test('관할 보호소를 찾지 못하면 관할을 문의할 곳을 안내한다', () => {
   const nearest = [{ basis: CONTACT_BASIS.NEAREST }];
   const registered = [{ basis: CONTACT_BASIS.OFFICIAL_LIST }];
-  const ulleung = { district: '경북 울릉군', shortDistrictName: '울릉군' };
+  const cheongju = { district: '충북 청주시', shortDistrictName: '청주시' };
   const taskOf = (contacts, changes) =>
     describeContactTask(contacts, createSituation(changes));
 
   assert.equal(taskOf(registered).title, '관할 보호소에 전화');
-  assert.equal(taskOf(nearest).title, '120에 관할 보호소 문의');
-  assert.equal(taskOf(nearest, ulleung).title, '시·군·구청에 관할 보호소 문의');
+  assert.equal(taskOf(nearest).title, '서울 민원 전화에 관할 보호소 문의');
+  assert.equal(
+    taskOf(nearest, cheongju).title,
+    '시·군·구청에 관할 보호소 문의',
+  );
   assert.match(
-    taskOf(nearest, ulleung).text,
-    /^11월 25일 이후 울릉군 공고가 없어/,
+    taskOf(nearest, cheongju).text,
+    /^11월 25일 이후 청주시 공고가 없어/,
   );
 });
 
-test('120 이 없는 지역에는 시·군·구청 당직실을 안내한다', () => {
-  const officeOf = (district) =>
-    describePublicOffice(createSituation({ district }))
-      .map((part) => part.label ?? part)
-      .join('');
-  assert.match(officeOf('인천 부평구'), /^연결이 안 되면 120에 문의하세요/);
-  assert.match(officeOf('경기 고양시'), /^야간·휴일에는 시·군·구청 당직실/);
+test('보호소와 통화할 수 없으면 지역 민원 전화, 동물보호상담센터 순으로 안내한다', () => {
+  const namesFor = (district) =>
+    listPublicOffices({ district }).map(({ name }) => name);
+  assert.deepEqual(namesFor('경기 고양시'), [
+    '경기 민원 전화',
+    '동물보호상담센터',
+  ]);
+  assert.deepEqual(namesFor('충북 청주시'), ['동물보호상담센터']);
+});
+
+test('야간·휴일에 받는 민원 전화가 없는 지역에는 당직실을 안내한다', () => {
+  const adviceFor = (district) => describeNightContact({ district });
+  assert.equal(adviceFor('경기 고양시'), null);
+  assert.equal(adviceFor('부산 해운대구'), null);
+  assert.match(adviceFor('대구 중구'), /^야간·휴일에는 시·군·구청 당직실/);
+  assert.match(adviceFor('충북 청주시'), /^야간·휴일에는 시·군·구청 당직실/);
 });
 
 test('관할을 알 수 없을 때만 인접 보호소로 소개한다', () => {

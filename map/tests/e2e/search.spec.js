@@ -18,19 +18,16 @@ test('동 이름으로 실종 위치를 지정하면 주변 공고를 보여 준
   ).toBeVisible();
 });
 
-test('찾을 수 없는 이름이면 다시 입력하도록 안내한다', async ({
-  map,
-  page,
-}) => {
+test('찾을 수 없는 이름이면 다시 입력하도록 안내한다', async ({ map }) => {
   await map.searchInput.fill('없는지명');
-  await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
+  await expect(map.resultList).toContainText('검색 결과가 없어요');
 });
 
-test('같은 이름이 여러 곳이면 한 번 더 묻는다', async ({ map, page }) => {
+test('같은 이름이 여러 곳이면 한 번 더 묻는다', async ({ map }) => {
   await map.searchInput.fill('신사동');
   await expect(map.searchResults.first()).toBeVisible();
   await map.searchInput.press('Enter');
-  await expect(page.getByText('동일한 지명이 여러 곳에 있어요')).toBeVisible();
+  await expect(map.resultList).toContainText('동일한 지명이 여러 곳에 있어요');
 
   await map.searchInput.press('Enter');
   await expect(map.title).toHaveText(/^신사동 반경/);

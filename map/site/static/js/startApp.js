@@ -24,21 +24,8 @@ const loadNotices = async () => {
   return { buildInfo, core: await loadCoreRecords(buildInfo) };
 };
 
-/** 자료를 하나 받을 때마다 진행 막대를 한 칸 채운다 */
-const trackProgress = (requests) => {
-  const progressBar = document.querySelector('#loading progress');
-  progressBar.max = requests.length;
-  return Promise.all(
-    requests.map(async (request) => {
-      const result = await request;
-      progressBar.value += 1;
-      return result;
-    }),
-  );
-};
-
 const loadAll = async () => {
-  const [{ buildInfo, core }, labels, far, regions] = await trackProgress([
+  const [{ buildInfo, core }, labels, far, regions] = await Promise.all([
     loadNotices(),
     loadBaseData('labels.json'),
     loadBaseData('far.json'),

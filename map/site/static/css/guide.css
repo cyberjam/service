@@ -35,7 +35,8 @@
   gap: 8px;
 }
 
-.guide-buttons .note {
+/* 링크 아래의 안내. 다음 버튼의 설명으로 읽히지 않게 위쪽 링크에 붙인다 */
+.guide a + .note {
   margin: -3px 0 5px;
   text-align: center;
 }
@@ -118,13 +119,7 @@
   text-decoration: none;
 }
 
-/* 문장 속의 전화번호 */
-.guide .note a {
-  color: var(--color-accent-text);
-  font-weight: 700;
-}
-
-/* 전화번호, 전화 걸기, 복사 */
+/* 전화번호, 전화 걸기, 복사. 번호가 길면 버튼 두 개가 함께 다음 줄로 내려간다 */
 .phone-line {
   display: flex;
   flex-wrap: wrap;
@@ -141,9 +136,13 @@
   letter-spacing: -0.01em;
 }
 
+.phone-buttons {
+  display: flex;
+  gap: 8px;
+}
+
 .phone-line a,
 .phone-line button {
-  flex: none;
   min-width: 54px;
   min-height: var(--touch-target);
   padding: 0 10px;
@@ -157,9 +156,44 @@
   color: var(--color-text);
 }
 
-/* 좁은 화면에서도 전화번호와 버튼 두 개가 한 줄에 들어가게 한다 */
-@media (max-width: 379px) {
-  .phone-line strong {
-    font-size: var(--text-action);
-  }
+.first-contact {
+  display: grid;
+  gap: 8px;
+}
+
+/* 보호소가 전화를 받지 않을 때 걸 곳. 보호소 번호보다 덜 강조한다 */
+.office-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px;
+}
+
+.office-line b,
+.office-line small {
+  display: block;
+}
+
+.office-line b {
+  color: var(--color-text);
+}
+
+.office-line small {
+  color: var(--color-text-soft);
+  font-size: var(--text-caption);
+}
+
+.office-line a {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-accent-wash);
+  color: var(--color-accent-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
 }

@@ -123,6 +123,7 @@ export class Sheet {
     this.#root.classList.remove('sheet-open');
     this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });
+    this.#app.shareButton.render();
     this.#returnToSearchArea();
     this.#restoreFocus();
   }
@@ -219,6 +220,7 @@ export class Sheet {
     const heading = element('h2', '', ...title);
     heading.tabIndex = -1;
     setChildren(this.#node, this.#createHeader(heading), ...contents);
+    this.#app.shareButton.render();
     heading.focus({ preventScroll: true });
   }
 

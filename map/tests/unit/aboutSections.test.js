@@ -20,7 +20,11 @@ const COUNTS = {
   shownCount: 3929,
 };
 
-const BROWSER = { isIos: false, isHomeScreenApp: false };
+const BROWSER = {
+  isIos: false,
+  isHomeScreenApp: false,
+  isInAppBrowser: false,
+};
 
 const createSections = ({
   records = [],
@@ -102,6 +106,15 @@ test('홈 화면에 추가하는 방법을 기기에 맞게 안내한다', () =>
   assert.match(guide, /브라우저 메뉴에서 ‘홈 화면에 추가’/);
   assert.doesNotMatch(guide, /따로 저장/);
   assert.equal(guideFor({ isHomeScreenApp: true }), undefined);
+});
+
+test('앱 안의 브라우저에서는 홈 화면에 추가하는 대신 링크를 보관하게 한다', () => {
+  const sections = createSections({ device: { isInAppBrowser: true } });
+  assert.equal(sections.get('홈 화면에 추가'), undefined);
+  assert.match(
+    sections.get('다시 열기').join(' '),
+    /‘나와의 채팅’에 보내 두면/,
+  );
 });
 
 test('방문 통계는 실제로 집계하는 배포에서만 안내한다', () => {

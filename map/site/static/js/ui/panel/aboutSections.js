@@ -3,6 +3,7 @@ import { formatMonthDay } from '../../domain/dates.js';
 import { formatNumber } from '../../domain/korean.js';
 import { URGENT_DAYS } from '../../domain/protectedNotice.js';
 import { REFRESH_SCHEDULE_TEXT } from '../../domain/refreshSchedule.js';
+import { KEEP_LINK_ADVICE } from '../homeScreen.js';
 
 const OPEN_STREET_MAP = {
   label: 'OpenStreetMap',
@@ -30,7 +31,7 @@ const SERVICE = {
   ],
 };
 
-/** 홈 화면에서 열면 주소창이 없어 지도가 넓어진다. 이미 그렇게 열었으면 안내하지 않는다 */
+/** 홈 화면에서 열면 주소창이 없어 지도가 넓어진다 */
 const describeHomeScreen = ({ isIos }) => ({
   title: '홈 화면에 추가',
   paragraphs: [
@@ -46,6 +47,22 @@ const describeHomeScreen = ({ isIos }) => ({
       ),
   ].filter(Boolean),
 });
+
+const KEEP_LINK = {
+  title: '다시 열기',
+  paragraphs: [
+    paragraph(
+      KEEP_LINK_ADVICE,
+      'Safari나 Chrome에서 열면 홈 화면에 추가할 수도 있어요.',
+    ),
+  ],
+};
+
+/** 다시 여는 방법. 이미 홈 화면에서 열었으면 안내하지 않는다 */
+const describeReopening = (device) => {
+  if (device.isHomeScreenApp) return [];
+  return [device.isInAppBrowser ? KEEP_LINK : describeHomeScreen(device)];
+};
 
 const describeFreshness = ({ collectedText, isStale }) =>
   paragraph(
@@ -180,15 +197,15 @@ const SOURCES = {
 /**
  * 화면에 나열할 순서대로 구역을 만든다.
  * @param {{ catalog, coverage, buildInfo }} app
- * @param {{ isIos: boolean, isHomeScreenApp: boolean }} device
+ * @param {{ isIos: boolean, isHomeScreenApp: boolean, isInAppBrowser: boolean }} device
  * @returns {{ title: string, paragraphs: (string|{ label, href })[][] }[]}
  */
 export const createAboutSections = (
   { catalog, coverage, buildInfo },
-  { isIos, isHomeScreenApp },
+  device,
 ) => [
   SERVICE,
-  ...(isHomeScreenApp ? [] : [describeHomeScreen({ isIos })]),
+  ...describeReopening(device),
   describeData(catalog.meta, coverage),
   describeAccuracy(catalog.notices),
   describeDeadline(catalog),

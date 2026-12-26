@@ -78,6 +78,16 @@ button {
   overflow: hidden;
 }
 
+/* 화면에는 그리지 않고 화면 낭독기로만 읽는다 */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 가장 중요한 동작 하나에만 쓰는 강조 버튼 */
 .primary-button {
   min-height: 48px;

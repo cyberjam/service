@@ -3,6 +3,8 @@ import { button, element, setChildren } from './dom.js';
 const MESSAGE_MS = 5000;
 /** 되돌리기를 놓치지 않게 오래 둔다. 그 전에 다른 곳을 누르면 사라진다 */
 const ACTION_MS = 20000;
+/** 지도를 확대해 확인한 뒤에도 되돌릴 수 있게, 여기를 눌렀을 때는 남겨 둔다 */
+const ACTION_KEEPERS = '#toast, #zoom-controls';
 
 /** 화면 아래에 잠깐 나타나는 알림 */
 export class Toast {
@@ -18,7 +20,7 @@ export class Toast {
     document.addEventListener(
       'click',
       ({ target }) => {
-        if (this.#hasAction && !node.contains(target)) this.hide();
+        if (this.#hasAction && !target.closest(ACTION_KEEPERS)) this.hide();
       },
       { capture: true },
     );
