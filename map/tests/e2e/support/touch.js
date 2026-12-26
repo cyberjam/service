@@ -42,3 +42,7 @@ export const moveFingers = async (
   }, Promise.resolve());
   await sendTouch(session, 'touchEnd', []);
 };
+
+/** 한 손가락으로 끈다. from 과 to 는 [x, y] */
+export const drag = (page, { from, to, durationMs = 200 }) =>
+  moveFingers(page, { from: [from], to: [to], durationMs });

@@ -1,14 +1,14 @@
 import { formatMonthDay } from '../../domain/dates.js';
-import { element, setChildren } from '../dom.js';
+import { setChildren } from '../dom.js';
 import { drawOnChange } from '../drawOnChange.js';
 import { icon } from '../icons.js';
 import { REPLAY_MODE } from '../replayMode.js';
 
-const ICON_SIZE = 20;
+const ICON_SIZE = 18;
 
 const PLAY = {
   iconName: 'play',
-  label: '2주',
+  label: '최근 2주 공고',
   spokenLabel: '최근 2주 공고 재생',
 };
 const STOP = { iconName: 'pause', label: '정지', spokenLabel: '정지' };
@@ -23,11 +23,7 @@ export class ReplayControls {
 
   #drawButton = drawOnChange(({ iconName, label, spokenLabel }) => {
     this.#button.setAttribute('aria-label', spokenLabel);
-    setChildren(
-      this.#button,
-      icon(iconName, ICON_SIZE),
-      element('small', '', label),
-    );
+    setChildren(this.#button, icon(iconName, ICON_SIZE), label);
   });
 
   constructor(app) {
@@ -39,9 +35,8 @@ export class ReplayControls {
   }
 
   render() {
-    const { state, replay } = this.#app;
+    const { replay } = this.#app;
     const isPlaybackOpen = replay.mode === REPLAY_MODE.PLAYBACK;
-    this.#button.hidden = state.place !== null;
     this.#slider.hidden = !isPlaybackOpen;
     this.#drawButton(replay.isPlaying ? STOP : PLAY);
     if (isPlaybackOpen) this.#renderSlider(replay);

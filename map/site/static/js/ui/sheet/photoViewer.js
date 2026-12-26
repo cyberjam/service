@@ -35,9 +35,8 @@ export class PhotoViewer {
 
   #isRevealed;
 
-  #onReveal;
-
-  #phoneNumber;
+  /** 생성자의 options */
+  #options;
 
   /** 사진이 없거나 가려 둔 동안에는 null */
   #roll = null;
@@ -47,13 +46,14 @@ export class PhotoViewer {
    * @param {object} options
    * @param {boolean} options.isRevealed  가림 처리한 사진을 이미 보기로 했는지
    * @param {() => void} options.onReveal
+   * @param {() => void} options.onEnlarge
+   * @param {() => void} options.onShrink
    * @param {HTMLElement} options.phoneNumber  사진이 없을 때 안내할 보호소 전화 링크
    */
-  constructor(notice, { isRevealed, onReveal, phoneNumber }) {
+  constructor(notice, options) {
     this.#notice = notice;
-    this.#isRevealed = isRevealed;
-    this.#onReveal = onReveal;
-    this.#phoneNumber = phoneNumber;
+    this.#options = options;
+    this.#isRevealed = options.isRevealed;
     this.node = element('div', 'photo-viewer');
     this.node.addEventListener('click', (event) => this.#onClick(event));
     this.#render();
@@ -102,16 +102,13 @@ export class PhotoViewer {
       '공식 사이트에서 사진 확인',
       OFFICIAL_LINKS.notice(this.#notice.id),
     );
-    return createPhotoMessage(
-      MISSING_PHOTO_MESSAGE,
-      officialLink,
-      this.#phoneNumber,
-    );
+    const { phoneNumber } = this.#options;
+    return createPhotoMessage(MISSING_PHOTO_MESSAGE, officialLink, phoneNumber);
   }
 
   #reveal() {
     this.#isRevealed = true;
-    this.#onReveal();
+    this.#options.onReveal();
     this.#render();
   }
 
@@ -149,6 +146,8 @@ export class PhotoViewer {
     this.node.classList.toggle('enlarged');
     this.#roll.realign();
     this.#labelImages();
+    if (this.isEnlarged) this.#options.onEnlarge();
+    else this.#options.onShrink();
   }
 
   #labelImages() {

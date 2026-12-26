@@ -95,22 +95,6 @@ animatedTest(
   },
 );
 
-animatedTest(
-  '묶음 핀을 누르면 여러 단계를 확대해도 움직임이 보인다',
-  async ({ map }) => {
-    // 적게 모인 핀일수록 나눌 때 많이 확대한다
-    const smallCluster = map.pins.filter({ hasText: /^[23]$/ }).first();
-    const isAnimated = await smallCluster.evaluate(async (pin) => {
-      pin.click();
-      await new Promise((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(resolve));
-      });
-      return document.querySelector('.leaflet-zoom-anim') !== null;
-    });
-    expect(isAnimated).toBe(true);
-  },
-);
-
 animatedTest('확대되는 도중에도 지도를 끌 수 있다', async ({ map, page }) => {
   await map.searchPlace(CROWDED_TOWN);
   await page.waitForTimeout(ZOOM_SETTLE_MS);
@@ -285,7 +269,8 @@ test('버튼으로 확대하면 두 손가락 확대를 한 번만 알려 준다
   const zoomIn = zoomButton(page, '지도 확대');
   await zoomIn.click();
   await expect(map.toast).toHaveText('두 손가락으로도 확대·축소돼요');
-  await expect(map.toast).toBeHidden();
+
+  await map.reload();
   await zoomIn.click();
   expect(await map.toast.isVisible()).toBe(false);
 

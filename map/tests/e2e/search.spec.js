@@ -77,10 +77,18 @@ test('버튼으로 지도를 확대하고 축소할 수 있다', async ({ map, p
 test('실종 위치를 초기화하고 되돌릴 수 있다', async ({ map, page }) => {
   await map.searchPlace(CROWDED_TOWN);
   await page.getByRole('button', { name: '실종 위치 초기화' }).click();
-  await expect(map.title).toHaveText(/신규 공고$/);
+  await expect(map.title).toHaveText('보호 중인 동물');
 
   await map.toast.getByRole('button', { name: '되돌리기' }).click();
   await expect(map.title).toContainText(CROWDED_TOWN);
+});
+
+test('되돌리기 알림은 다른 버튼을 누르면 사라진다', async ({ map, page }) => {
+  await map.searchPlace(CROWDED_TOWN);
+  await page.getByRole('button', { name: '실종 위치 초기화' }).click();
+  await expect(map.toast).toContainText('되돌리기');
+  await map.showFirstDay();
+  await expect(map.toast).toBeHidden();
 });
 
 test('지도를 길게 눌러 실종 위치를 지정할 수 있다', async ({ map, page }) => {

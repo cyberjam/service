@@ -1,20 +1,27 @@
 /** 현황판 문구. 알릴 내용을 고르고 문장으로 만든다 */
 import { hasAppearance } from '../../domain/appearance.js';
 import { formatMonthDay } from '../../domain/dates.js';
-import { PLACE_TYPE } from '../../domain/place.js';
 import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
+import { FIRST_REFRESH_TEXT } from '../../domain/refreshSchedule.js';
 
 const SEPARATOR = ' · ';
 /** 폭 360px 휴대폰에서 두 줄에 들어가는 글자 수 */
-const MAX_STATUS_LENGTH = 48;
+const MAX_STATUS_LENGTH = 44;
 
 const isUrgent = (notice) => notice.deadline().level === DEADLINE_LEVEL.URGENT;
 
+/** 실종 직후라 실종된 뒤에 발견한 공고가 아직 없는지 */
+const isBeforeFirstNotice = ({ coverage, finder }, unanswered) =>
+  coverage.isJustLost &&
+  finder.answeredNearby().length === 0 &&
+  unanswered.every((notice) => finder.isFoundBeforeLoss(notice));
+
 /**
  * 실종 위치 주변의 현황. 상태줄과 버튼 문구의 근거로 쓴다.
- * newCount, urgentCount, vagueCount 는 모두 unansweredCount 의 일부다.
+ * newCount 와 urgentCount 는 unansweredCount 의 일부다.
  */
-export const summarizeNearby = ({ state, finder, coverage, catalog }) => {
+export const summarizeNearby = (app) => {
+  const { state, finder, coverage, catalog, hasNoNews } = app;
   const unanswered = finder.unanswered();
   return {
     place: state.place,
@@ -26,9 +33,10 @@ export const summarizeNearby = ({ state, finder, coverage, catalog }) => {
     unansweredCount: unanswered.length,
     newCount: finder.newOnes().length,
     urgentCount: unanswered.filter(isUrgent).length,
-    vagueCount: finder.countVague(unanswered),
     answeredCount: finder.answeredNearby().length,
     isSimilarFirst: hasAppearance(state.appearance),
+    isTooEarly: isBeforeFirstNotice(app, unanswered),
+    hasNoNews,
   };
 };
 
@@ -43,42 +51,40 @@ const joinByPriority = (messages) =>
 const describeEmptyResult = ({ answeredCount, lostDay, firstDay }) => {
   if (answeredCount > 0) return `${answeredCount}마리 확인 완료`;
   if (lostDay) return '보호 중인 동물 없음';
-  return `${formatMonthDay(firstDay)} 이후 발견분 중 결과 없음`;
+  return `${formatMonthDay(firstDay)} 이후 발견된 동물 없음`;
 };
 
 /** 갱신이 지연됐을 때는 언제 데이터인지 날짜까지 적는다 */
 const describeCollectedAt = ({ isStale, collectedText, collectedTime }) =>
   `${isStale ? collectedText : collectedTime} 기준`;
 
-/** '서울 서초구 양재1동' → '서울 서초구'. 지도에서 지정한 위치는 이름뿐이라 '' */
-const parentRegionOf = ({ name, type }) =>
-  type === PLACE_TYPE.POINT ? '' : name.split(' ').slice(0, -1).join(' ');
-
 const describeLostAfterCollection = ({ isStale, collectedText }) =>
-  joinByPriority([
-    isStale && '갱신 지연',
-    `${collectedText} 기준`,
-    '이후 공고는 다음 갱신 때 반영돼요',
-  ]);
+  isStale
+    ? `갱신 지연 · ${collectedText} 기준 · 이후 공고는 다음 갱신 때 반영돼요`
+    : `당일 공고는 ${FIRST_REFRESH_TEXT}부터 반영돼요`;
+
+/** 확인할 공고가 있는지, 새로 올라왔는지처럼 가장 먼저 알릴 내용 */
+const describeResult = (nearby) => {
+  if (nearby.newCount > 0) return `신규 ${nearby.newCount}마리`;
+  if (nearby.isTooEarly) return '실종 직후라 아직 공고가 없을 수 있어요';
+  if (nearby.unansweredCount === 0) return describeEmptyResult(nearby);
+  return nearby.hasNoNews && '지난 방문 이후 신규 없음';
+};
 
 /** 실종 위치를 지정한 뒤의 상태줄 */
 export const nearbyStatus = (nearby) => {
-  const { coverage, newCount, urgentCount, vagueCount } = nearby;
+  const { coverage, unansweredCount, urgentCount, expandedFromKm } = nearby;
   if (coverage.isLostAfterCollection) {
     return describeLostAfterCollection(coverage);
   }
-  const hasUnanswered = nearby.unansweredCount > 0;
-  const isExpanded = hasUnanswered && nearby.expandedFromKm > 0;
+  const isExpanded = unansweredCount > 0 && expandedFromKm > 0;
   return joinByPriority([
-    newCount > 0 && `신규 ${newCount}마리`,
-    !hasUnanswered && describeEmptyResult(nearby),
+    describeResult(nearby),
     coverage.isStale && '갱신 지연',
-    coverage.missingPeriod && `${coverage.missingPeriod} 발견분 데이터 없음`,
+    coverage.missingPeriod && `${coverage.missingPeriod} 공고는 미포함`,
     urgentCount > 0 && `공고 종료 임박 ${urgentCount}마리`,
-    isExpanded && `${nearby.expandedFromKm}km 내 결과가 없어 반경 확대`,
+    isExpanded && `${expandedFromKm}km 내 결과가 없어 반경 확대`,
     describeCollectedAt(coverage),
-    vagueCount > 0 && `위치 불명확 ${vagueCount}마리 포함`,
-    parentRegionOf(nearby.place),
   ]);
 };
 
@@ -89,15 +95,32 @@ export const missingConditionText = ({ species, lostDay }) => {
   return lostDay ? '' : '실종일을 선택하세요';
 };
 
-/** 다음에 할 일을 알리는 버튼 이름. 신규 공고가 있으면 카드도 신규부터 보여 준다 */
-export const reviewButtonLabel = (nearby) => {
-  if (nearby.unansweredCount === 0) return '연락처·대응 방법';
-  if (nearby.newCount > 0) return `신규 ${nearby.newCount}마리 확인`;
-  return nearby.isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
+/** 신규 공고가 있으면 카드도 신규부터 보여 준다 */
+const reviewLabel = ({ newCount, isSimilarFirst }) => {
+  if (newCount > 0) return `신규 ${newCount}마리 확인`;
+  return isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
+};
+
+/**
+ * 현황판의 버튼. primary 는 먼저 할 일이고, 다른 할 일이 없으면 secondary 는 null 이다.
+ * opensGuide 가 true 면 대응 방법을, false 면 공고 카드를 연다.
+ */
+export const nextActions = (nearby) => {
+  const { unansweredCount, isTooEarly } = nearby;
+  const guide = { label: '연락처·대응 방법', opensGuide: true };
+  if (unansweredCount === 0) return { primary: guide, secondary: null };
+  if (isTooEarly) {
+    const label = `공고 ${unansweredCount}마리 확인`;
+    return { primary: guide, secondary: { label, opensGuide: false } };
+  }
+  return {
+    primary: { label: reviewLabel(nearby), opensGuide: false },
+    secondary: { ...guide, label: '관할 보호소 연락처·대응 방법' },
+  };
 };
 
 /** 실종 위치를 지정하기 전의 안내문 */
 export const leadText = ({ isStale, collectedText }) =>
   isStale
     ? `갱신이 지연되고 있어요. ${collectedText} 기준 데이터예요`
-    : '실종 위치를 지정하면 인근 공고와 관할 보호소 연락처를 볼 수 있어요';
+    : '보호소에 있는 동물을 발견 위치에 표시했어요';

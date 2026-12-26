@@ -27,8 +27,8 @@ test('밤새 갱신하지 않은 것은 정상, 하루 넘게 갱신하지 않�
 });
 
 test('수집 범위보다 먼저 실종됐으면 볼 수 없는 기간을 알려 준다', () => {
-  assert.equal(coverage('20261120').missingPeriod, '11월 20일~11월 24일');
-  assert.equal(coverage('20261124').missingPeriod, '11월 24일');
+  assert.equal(coverage('20261120').missingPeriod, '11월 24일 이전');
+  assert.equal(coverage('20261124').missingPeriod, '11월 24일 이전');
   assert.equal(coverage('20261125').missingPeriod, '');
   assert.equal(coverage('').missingPeriod, '');
 });

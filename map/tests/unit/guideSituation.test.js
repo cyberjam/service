@@ -103,7 +103,7 @@ test('확인할 공고가 남았거나 더 넓혀도 공고가 없으면 반경�
   assert.equal(readFrom([near], { verdicts }).widerSearch, null);
 });
 
-test('실종 직후에는 주변 수색이 먼저지만 문의 후보가 있으면 연락이 먼저다', () => {
+test('실종 직후에는 주변 수색이 먼저지만 우리 아이 후보가 있으면 연락이 먼저다', () => {
   const record = createRecord({ foundDay: '20261225' });
   const lostDay = '20261225';
   const verdicts = answerAll([record], VERDICT.CANDIDATE);

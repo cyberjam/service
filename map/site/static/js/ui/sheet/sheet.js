@@ -49,6 +49,11 @@ export class Sheet {
   /** 보고 있는 카드의 사진. 카드가 아니면 null */
   #photoViewer = null;
 
+  /** 뒤로 가기로 닫는 화면의 등록을 취소하는 함수. 열려 있지 않으면 null */
+  #releaseSheet = null;
+
+  #releasePhoto = null;
+
   /** 가림 처리한 사진을 보기로 한 공고. 카드를 다시 열어도 가리지 않는다 */
   #revealedNoticeIds = new Set();
 
@@ -78,7 +83,7 @@ export class Sheet {
   /**
    * 공고를 한 건씩 확인하는 카드를 연다. 볼 공고가 없으면 대응 방법을 연다.
    * @param {ProtectedNotice[]} notices
-   * @param {string} title  '거리순', '문의 후보'
+   * @param {string} title  '거리순', '우리 아이 후보'
    * @param {object} [options]
    * @param {boolean} [options.endsWithGuide]  다 확인하면 닫지 않고 대응 방법으로 이어간다
    */
@@ -111,6 +116,9 @@ export class Sheet {
     if (!this.isOpen) return;
     this.#session = null;
     this.#photoViewer = null;
+    this.#releasePhotoLayer();
+    this.#releaseSheet();
+    this.#releaseSheet = null;
     this.#node.hidden = true;
     this.#root.classList.remove('sheet-open');
     this.#app.pins.clearSelection();
@@ -126,7 +134,7 @@ export class Sheet {
   #open() {
     const { backButton, mapView, replay, state } = this.#app;
     replay.end();
-    backButton.intercept();
+    this.#releaseSheet ??= backButton.open(() => this.close());
     this.#returnFocusTo ??= document.activeElement;
     this.#wasPlaceInView =
       Boolean(state.place) && mapView.contains(state.place);
@@ -170,15 +178,30 @@ export class Sheet {
   }
 
   #createPhotoViewer(notice) {
+    this.#releasePhotoLayer();
     return new PhotoViewer(notice, {
       isRevealed: this.#revealedNoticeIds.has(notice.id),
       onReveal: () => this.#revealedNoticeIds.add(notice.id),
+      onEnlarge: () => this.#openPhotoLayer(),
+      onShrink: () => this.#releasePhotoLayer(),
       phoneNumber: createPhoneNumber(this.#app, notice),
     });
   }
 
+  /** 크게 본 사진에서 뒤로 가면 카드는 두고 사진만 닫는다 */
+  #openPhotoLayer() {
+    const { backButton } = this.#app;
+    this.#releasePhoto = backButton.open(() => this.#photoViewer.shrink());
+  }
+
+  #releasePhotoLayer() {
+    this.#releasePhoto?.();
+    this.#releasePhoto = null;
+  }
+
   #showGuide() {
     this.#photoViewer = null;
+    this.#releasePhotoLayer();
     const { mapView, pins, state } = this.#app;
     const { title, body } = createGuide(this.#app);
     this.#fill([title], body);

@@ -45,10 +45,10 @@ test('세로 화면에서는 위쪽 검색창과 아래쪽 현황판을 피한�
 });
 
 test('낮은 화면에서는 위아래 여백을 화면 높이의 비율로 제한한다', () => {
-  const lowPhone = { ...PHONE, height: 400, panelTop: 200 };
+  const lowPhone = { ...PHONE, height: 400, panelTop: 100 };
   assert.deepEqual(searchAreaPadding(lowPhone), {
     paddingTopLeft: [22, 80],
-    paddingBottomRight: [22, 168],
+    paddingBottomRight: [22, 400 * 0.56],
   });
 });
 

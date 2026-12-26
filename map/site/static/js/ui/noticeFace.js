@@ -1,4 +1,4 @@
-/** 공고 사진을 보여 주는 원형 요소. 핀, 썸네일, 문의 후보 버튼이 함께 쓴다 */
+/** 공고 사진을 보여 주는 원형 요소. 핀, 썸네일, 우리 아이 후보 버튼이 함께 쓴다 */
 import { element, setChildren } from './dom.js';
 import { icon } from './icons.js';
 

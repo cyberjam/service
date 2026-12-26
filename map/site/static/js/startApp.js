@@ -11,6 +11,7 @@ import { RegionIndex } from './domain/regionIndex.js';
 import { isWide } from './map/visibleArea.js';
 import { Metrics } from './state/metrics.js';
 import { Store } from './state/store.js';
+import { addToHomeScreenWithAddress } from './ui/homeScreen.js';
 
 /**
  * 지도 데이터의 이용 조건이라 출처를 반드시 표시한다. OpenStreetMap 지침은 5초 동안 보여 준 뒤
@@ -75,5 +76,6 @@ export const startApp = async () => {
   document.getElementById('loading').hidden = true;
   app.start();
   foldMapCreditLater();
+  addToHomeScreenWithAddress();
   return app;
 };

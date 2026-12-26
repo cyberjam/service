@@ -82,11 +82,30 @@ test('카드를 연 채 뒤로 가면 사이트를 떠나지 않고 카드만 �
   await expect(map.title).toContainText(CROWDED_TOWN);
 });
 
-test('카드를 닫은 뒤 뒤로 가면 이전 페이지로 돌아간다', async ({
+test('크게 본 사진에서 뒤로 가면 사진만 닫고, 한 번 더 가면 카드를 닫는다', async ({
   map,
   page,
 }) => {
   await map.startReview();
+  const enlarge = map.sheet.getByRole('button', { name: /사진 크게 보기$/ });
+  await enlarge.first().click();
+  await expect(enlarge).toHaveCount(0);
+  await page.goBack();
+  await expect(enlarge.first()).toBeVisible();
+  await expect(map.sheet).toBeVisible();
+  await page.goBack();
+  await expect(map.sheet).toBeHidden();
+  await expect(map.title).toContainText(CROWDED_TOWN);
+});
+
+test('카드와 사진을 닫은 뒤 뒤로 가면 이전 페이지로 돌아간다', async ({
+  map,
+  page,
+}) => {
+  await map.startReview();
+  const photo = map.sheet.getByRole('button', { name: /사진 크게 보기$/ });
+  await photo.first().click();
+  await page.keyboard.press('Escape');
   await map.closeSheet();
   await page.evaluate(() => window.history.back());
   await page.waitForURL('about:blank');
@@ -117,7 +136,7 @@ test('아니에요로 응답한 공고는 지도에서 빠지고 복원할 수 �
   await map.answer('우리 아이 아니에요');
   await expect(map.sheetTitle).toContainText('2 /');
   await map.closeSheet();
-  await expect(map.count).toHaveText(`${count - 1}마리`);
+  await expect(map.count).toHaveText(`${count - 1}마리 남음`);
 
   await page.getByRole('button', { name: '제외한 1마리 복원' }).click();
   await expect(map.count).toHaveText(`${count}마리`);
@@ -151,7 +170,7 @@ test('같아요로 응답하면 전화할 때 필요한 정보를 안내한다',
 
   await map.closeSheet();
   await expect(
-    page.getByRole('button', { name: '문의 후보 1마리' }),
+    page.getByRole('button', { name: '우리 아이 후보 1마리' }),
   ).toBeVisible();
 });
 

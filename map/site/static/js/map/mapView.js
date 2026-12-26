@@ -20,8 +20,6 @@ const MAP_OPTIONS = {
   minZoom: 5.5,
   maxZoom: MAX_ZOOM,
   zoomSnap: 0.5,
-  /** 기본값(4)이면 묶음 핀을 눌러 그보다 많이 확대할 때 움직임 없이 화면이 바로 바뀐다 */
-  zoomAnimationThreshold: MAX_ZOOM,
   wheelPxPerZoomLevel: 90,
   /**
    * 더블 탭은 직접 판단한다(#zoomOnDoubleTap). iOS 는 touch-action 을 끈 요소에 dblclick 을 보내지 않고,
@@ -259,6 +257,14 @@ export class MapView {
     MOVE_START_EVENTS.forEach((type) =>
       container.addEventListener(type, () => listener(), { passive: true }),
     );
+  }
+
+  /** 지도를 끌거나 두 손가락으로 확대하기 시작했을 때. 버튼으로 확대할 때는 알리지 않는다 */
+  onDragStart(listener) {
+    this.leaflet.on('dragstart', () => listener());
+    this.leaflet.on('zoomstart', () => {
+      if (this.#touchCount > 1) listener();
+    });
   }
 
   /**

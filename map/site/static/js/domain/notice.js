@@ -70,6 +70,9 @@ const VAGUE_LOCATION_KM = 2.5;
 const UNKNOWN_BREED = '기타';
 const VAGUE_BREED = /믹스|기타|한국 고양이/;
 
+/** 품종을 특정하지 않은 이름인지. 보호소는 품종을 모르면 대개 이렇게 적는다 */
+export const isVagueBreed = (breed) => VAGUE_BREED.test(breed);
+
 /** 보호소마다 다르게 적는 품종 이름을 하나로 묶는다 */
 const BREED_FAMILIES = [
   { pattern: /푸들/, family: '푸들' },
@@ -116,7 +119,7 @@ export class Notice {
 
   /** 보호소가 품종을 특정하지 않은 공고 */
   get hasVagueBreed() {
-    return VAGUE_BREED.test(this.breed);
+    return isVagueBreed(this.breed);
   }
 
   /** 상세 위치를 찾아 발견 장소에 표시한 공고 */

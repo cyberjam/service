@@ -211,7 +211,7 @@
   text-align: center;
 }
 
-/* 왼쪽 위: 응답 표시. ? 는 보류, ✓ 는 문의 후보 */
+/* 왼쪽 위: 응답 표시. ? 는 보류, ✓ 는 우리 아이 후보 */
 .pin.held::after,
 .pin.candidate::after {
   position: absolute;

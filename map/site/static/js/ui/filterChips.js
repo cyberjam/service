@@ -3,6 +3,7 @@ import { button, element, setChildren } from './dom.js';
 import { drawOnChange } from './drawOnChange.js';
 import { icon } from './icons.js';
 import {
+  describeSelection,
   listAppearanceCriteria,
   listSpeciesFilters,
 } from './panel/filterOptions.js';
@@ -163,13 +164,7 @@ export class FilterChips {
 
   #selectAppearance(name, value) {
     this.#app.setAppearance({ [name]: value });
-    if (!value) return;
-    const { state, finder } = this.#app;
-    if (!state.place && name === 'breed') {
-      this.#app.toast('믹스견으로 등록된 공고는 제외될 수 있어요');
-    }
-    if (state.place && finder.unanswered().length > 1) {
-      this.#app.toast('모든 공고를 비슷한 순으로 보여 드려요');
-    }
+    const message = describeSelection(this.#app, { name, value });
+    if (message) this.#app.toast(message);
   }
 }

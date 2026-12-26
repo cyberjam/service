@@ -39,28 +39,31 @@ const createApp = ({ state, replay }) => {
   };
 };
 
-test('처음 화면에는 대표 날짜의 신규 공고 수와 전체 수를 적는다', () => {
+test('처음 화면에는 표시한 동물 수와 대표 날짜의 신규 공고 수를 적는다', () => {
   const replay = { mode: 'idle', featuredDay: YESTERDAY };
   assert.deepEqual(describeOverview(createApp({ replay })), {
-    title: '어제 신규 공고',
-    status: '전체 4마리 · 09:17 기준',
-    count: 2,
+    title: '보호 중인 동물',
+    status: '어제 신규 2마리',
+    count: 4,
+    unit: '마리',
   });
   const dogsOnly = createApp({ replay, state: { species: 'dog' } });
   assert.deepEqual(describeOverview(dogsOnly), {
-    title: '어제 신규 공고',
-    status: '전체 3마리 · 09:17 기준',
-    count: 1,
+    title: '보호 중인 강아지',
+    status: '어제 신규 1마리',
+    count: 3,
+    unit: '마리',
   });
 });
 
-test('신규 공고 제목은 오늘과 어제만 이름으로 부른다', () => {
-  const titleOn = (featuredDay) =>
+test('신규 공고가 올라온 날은 오늘과 어제만 이름으로 부른다', () => {
+  const statusOn = (featuredDay) =>
     describeOverview(createApp({ replay: { mode: 'idle', featuredDay } }))
-      .title;
-  assert.equal(titleOn(TODAY), '오늘 신규 공고');
-  assert.equal(titleOn(YESTERDAY), '어제 신규 공고');
-  assert.equal(titleOn('20261223'), '12월 23일 신규 공고');
+      .status;
+  assert.equal(statusOn(TODAY), '오늘 신규 1마리');
+  assert.equal(statusOn(YESTERDAY), '어제 신규 2마리');
+  assert.equal(statusOn('20261223'), '12월 23일 신규 1마리');
+  assert.equal(statusOn('20261222'), '12월 22일 신규 없음');
 });
 
 test('인트로에는 방금 표시한 공고와 지금까지 표시한 수를 적는다', () => {
@@ -70,6 +73,7 @@ test('인트로에는 방금 표시한 공고와 지금까지 표시한 수를 �
     title: '오늘 신규 공고',
     status: '발견 위치에 표시 중',
     count: 0,
+    unit: '마리',
   });
   const introNotice = { district: '경기도 고양시', breedLabel: '믹스견' };
   const running = createApp({
@@ -79,6 +83,7 @@ test('인트로에는 방금 표시한 공고와 지금까지 표시한 수를 �
     title: '오늘 신규 공고',
     status: '경기 고양시 · 믹스견',
     count: 7,
+    unit: '마리',
   });
 });
 
@@ -88,14 +93,19 @@ test('재생 중에는 그날의 신규 공고와 그날까지의 누적 수를 
     title: '12월 24일 신규 공고 2건',
     status: '누적 공고',
     count: 3,
+    unit: '마리',
   });
 });
 
 test('실종 위치를 지정하면 검색 범위와 확인할 공고 수를 적는다', () => {
   const app = createApp({ state: { place: YEONNAM, radiusKm: 5 } });
-  assert.deepEqual(describeNearby(summarizeNearby(app)), {
+  const nearby = summarizeNearby(app);
+  assert.deepEqual(describeNearby(nearby), {
     title: '연남동 반경 5km',
-    status: '09:17 기준 · 서울 마포구',
+    status: '09:17 기준',
     count: 4,
+    unit: '마리',
   });
+  const { unit } = describeNearby({ ...nearby, answeredCount: 1 });
+  assert.equal(unit, '마리 남음');
 });

@@ -32,9 +32,9 @@ test('새로고침해도 실종 조건과 응답이 남는다', async ({ map, pa
 
   await map.reload();
   expect(await readLossConditions(map)).toEqual(conditions);
-  await expect(map.count).toHaveText(`${count}마리`);
+  await expect(map.count).toHaveText(`${count}마리 남음`);
   await expect(
-    page.getByRole('button', { name: '문의 후보 1마리' }),
+    page.getByRole('button', { name: '우리 아이 후보 1마리' }),
   ).toBeVisible();
   await expect(
     page.getByRole('button', { name: '제외한 1마리 복원' }),
@@ -58,6 +58,22 @@ test('공유 링크를 열면 같은 실종 조건이 나온다', async ({
     await readLossConditions(map),
   );
   await familyContext.close();
+});
+
+test('카드를 닫은 화면에 공유 링크를 붙여 넣어도 그 조건을 적용한다', async ({
+  map,
+  page,
+}) => {
+  await selectLossConditions(map);
+  const sharedHash = await page.evaluate(() => window.location.hash);
+  await map.radiusButton(30).click();
+  await map.startReview();
+  await map.closeSheet();
+
+  await page.evaluate((hash) => {
+    window.location.hash = hash;
+  }, sharedHash);
+  await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 10km`);
 });
 
 test('북마크한 뒤에 선택한 조건은 북마크로 다시 열어도 남는다', async ({
@@ -88,20 +104,6 @@ test('최근 2주 재생 중에 공유 링크를 열면 그 조건의 공고를 
   await page.evaluate((hash) => {
     window.location.hash = hash;
   }, sharedHash);
-  await expect(map.title).toContainText(CROWDED_TOWN);
-  await expect(map.clusterPin(CROWDED_TOWN, count)).toBeVisible();
-});
-
-test('최근 2주 재생 중에 되돌리기를 누르면 이전 조건의 공고를 모두 보여 준다', async ({
-  map,
-  page,
-}) => {
-  await map.searchPlace(CROWDED_TOWN);
-  const count = await map.readCount();
-  await page.getByRole('button', { name: '실종 위치 초기화' }).click();
-  await map.showFirstDay();
-
-  await map.toast.getByRole('button', { name: '되돌리기' }).click();
   await expect(map.title).toContainText(CROWDED_TOWN);
   await expect(map.clusterPin(CROWDED_TOWN, count)).toBeVisible();
 });

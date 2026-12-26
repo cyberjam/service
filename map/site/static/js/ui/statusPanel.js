@@ -1,9 +1,10 @@
 import { formatNumber } from '../domain/korean.js';
 import { element, setChildren } from './dom.js';
 import { drawOnChange } from './drawOnChange.js';
-import { CandidateButton } from './panel/candidateButton.js';
 import { describeNearby, describeOverview } from './panel/headline.js';
+import { MarkedNotices } from './panel/markedNotices.js';
 import { NearbyControls } from './panel/nearbyControls.js';
+import { PanelFold } from './panel/panelFold.js';
 import { ReplayControls } from './panel/replayControls.js';
 import { leadText, summarizeNearby } from './panel/statusText.js';
 import { REPLAY_MODE } from './replayMode.js';
@@ -29,15 +30,20 @@ export class StatusPanel {
 
   #count = document.getElementById('panel-count');
 
-  #searchButton = document.getElementById('start-search');
+  /** 실종 위치를 지정하기 전에만 보이는 재생 버튼과 시작 버튼 */
+  #overviewActions = document.getElementById('overview-actions');
 
-  #drawHeadline = drawOnChange(({ title, status, count }) => {
+  #drawHeadline = drawOnChange(({ title, status, count, unit }) => {
     this.#title.textContent = title;
     this.#status.textContent = status;
-    setChildren(this.#count, formatNumber(count), element('small', '', '마리'));
+    setChildren(this.#count, formatNumber(count), element('small', '', unit));
   });
 
-  #candidateButton;
+  #fold = new PanelFold();
+
+  #renderedPlace = null;
+
+  #markedNotices;
 
   #replayControls;
 
@@ -45,33 +51,48 @@ export class StatusPanel {
 
   constructor(app) {
     this.#app = app;
-    this.#candidateButton = new CandidateButton(app);
+    this.#markedNotices = new MarkedNotices(app);
     this.#replayControls = new ReplayControls(app);
     this.#nearbyControls = new NearbyControls(app);
     this.#updateButton.addEventListener('click', () =>
       window.location.reload(),
     );
-    this.#searchButton.addEventListener('click', () => app.searchBox.focus());
+    document
+      .getElementById('start-search')
+      .addEventListener('click', () => app.searchBox.focus());
     this.#publishHeight();
   }
 
+  /** 재생 중에는 날짜 막대를 계속 써야 하므로 접지 않는다 */
+  fold() {
+    if (this.#app.replay.mode !== REPLAY_MODE.PLAYBACK) this.#fold.fold();
+  }
+
   render() {
+    this.#unfoldForNewPlace();
     this.#updateButton.hidden = !this.#app.hasUpdate;
-    this.#candidateButton.render();
+    this.#markedNotices.render();
     this.#replayControls.render();
     this.#renderIntroduction();
     if (this.#app.state.place) this.#renderNearby();
     else this.#renderOverview();
   }
 
-  /** 안내문과 시작 버튼은 처음 둘러보는 화면에서만 보인다 */
+  /** 접어 둔 현황판도 실종 위치가 바뀌면 펼쳐 결과를 보여 준다 */
+  #unfoldForNewPlace() {
+    const { place } = this.#app.state;
+    if (place === this.#renderedPlace) return;
+    this.#renderedPlace = place;
+    this.#fold.unfold();
+  }
+
+  /** 재생 중에도 시작 버튼은 남기고 안내문만 숨긴다 */
   #renderIntroduction() {
     const { state, replay, coverage } = this.#app;
-    const isHidden =
-      state.place !== null || replay.mode === REPLAY_MODE.PLAYBACK;
-    this.#lead.hidden = isHidden;
+    const hasPlace = state.place !== null;
+    this.#overviewActions.hidden = hasPlace;
+    this.#lead.hidden = hasPlace || replay.mode === REPLAY_MODE.PLAYBACK;
     this.#lead.textContent = leadText(coverage);
-    this.#searchButton.hidden = isHidden;
   }
 
   /** 검색 결과는 바뀔 때마다 화면 낭독기로 알리고, 재생 중에 계속 바뀌는 숫자는 알리지 않는다 */

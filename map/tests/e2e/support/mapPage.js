@@ -15,9 +15,10 @@ export class MapPage {
     this.title = page.locator('#panel-title');
     this.status = page.locator('#panel-status');
     this.count = page.locator('#panel-count');
+    this.panelHandle = page.getByRole('button', { name: '안내 패널' });
     this.lostDaySelect = page.getByLabel('실종일', { exact: true });
     /** 상황에 따라 '공고 확인하기', '비슷한 순 보기', '신규 3마리 확인', '연락처·대응 방법' 으로 바뀐다 */
-    this.nextButton = page.locator('#review-button');
+    this.nextButton = page.locator('#primary-action');
     this.toast = page.getByRole('status');
     this.pins = page.locator('.pin');
     this.sheet = page.getByRole('region', { name: '공고 상세' });

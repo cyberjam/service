@@ -20,7 +20,7 @@ export class ReviewSession {
 
   /**
    * @param {Notice[]} notices
-   * @param {string} title  '거리순', '문의 후보'
+   * @param {string} title  '거리순', '우리 아이 후보'
    * @param {(notice: Notice) => string|undefined} verdictOf  현재 응답을 조회하는 함수
    */
   constructor(notices, title, verdictOf) {

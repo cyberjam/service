@@ -152,7 +152,7 @@ test('응답을 기록하고 지운다', () => {
   assert.deepEqual(recordVerdict(recorded, notice, undefined).verdicts, {});
 });
 
-test('제외한 공고만 복원하고 보류와 문의 후보는 유지한다', () => {
+test('제외한 공고만 복원하고 보류와 우리 아이 후보는 유지한다', () => {
   const state = createState({
     verdicts: { 1: 'rejected', 2: 'held', 3: 'candidate' },
   });

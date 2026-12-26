@@ -32,7 +32,7 @@ const SEARCH_MARGIN = {
     side: 22,
     top: 128,
     maxTopRatio: 0.2,
-    maxBottomRatio: 0.42,
+    maxBottomRatio: 0.56,
   },
 };
 const LANDSCAPE_MARGIN = {

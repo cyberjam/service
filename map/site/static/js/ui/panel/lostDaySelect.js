@@ -1,7 +1,6 @@
-import { formatShortDay } from '../../domain/dates.js';
 import { setChildren } from '../dom.js';
 import { drawOnChange } from '../drawOnChange.js';
-import { listLostDayOptions } from './lostDayOptions.js';
+import { listLostDayOptions, lostDayLabel } from './lostDayOptions.js';
 
 /** 실종일 선택. 투명한 select 를 겹쳐 두어, 누르면 기기의 기본 선택창이 열린다 */
 export class LostDaySelect {
@@ -33,8 +32,6 @@ export class LostDaySelect {
     this.#drawOptions(listLostDayOptions(catalog.meta, lostDay));
     this.#select.value = lostDay;
     this.#box.classList.toggle('selected', lostDay !== '');
-    this.#label.textContent = lostDay
-      ? `${formatShortDay(lostDay)} 실종`
-      : '실종일';
+    this.#label.textContent = lostDayLabel(catalog.meta, lostDay);
   }
 }

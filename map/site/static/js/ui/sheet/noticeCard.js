@@ -139,7 +139,7 @@ const ignoreDoubleTap = (footer) => {
   footer.addEventListener('click', stopEarlyTap, { capture: true });
 };
 
-/** 문의 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
+/** 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
 const createFooter = (app, session, { onAnswer, onNext }) => {
   const { current: notice, total } = session;
   const isCalling = isCandidate(app, notice);

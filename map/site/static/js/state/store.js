@@ -13,7 +13,10 @@ export class Store {
 
   constructor(storage = new JsonStorage(STORAGE_KEY)) {
     this.#storage = storage;
-    this.#state = restoreState(storage.read());
+    const saved = storage.read();
+    this.#state = restoreState(saved);
+    /** 지난 방문에 저장한 상태가 있었는지 */
+    this.hasSavedState = saved !== null;
   }
 
   get state() {

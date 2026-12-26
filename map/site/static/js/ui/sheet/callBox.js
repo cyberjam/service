@@ -5,7 +5,7 @@ import { composeShareMessage } from './noticeText.js';
 
 const CALL_ADVICE =
   '부재중이면 다음 날 오전에 다시 전화하세요. ' +
-  '이 공고는 ‘문의 후보’에 저장했어요. ' +
+  '이 공고는 ‘우리 아이 후보’에 저장했어요. ' +
   '방문 시 신분증과 함께 찍은 사진을 지참하세요.';
 const FOUND_MESSAGE = '다행이에요. 분실신고 취소와 실종 글 정리도 잊지 마세요.';
 

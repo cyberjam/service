@@ -26,6 +26,7 @@ import { AboutDialog } from './ui/aboutDialog.js';
 import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
 import { FilterChips } from './ui/filterChips.js';
+import { isHomeScreenApp, isIos } from './ui/homeScreen.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -50,6 +51,9 @@ export class App {
 
   #renderedDay = today();
 
+  /** 다시 방문했는데 그사이 신규 공고가 없었던 실종 위치. 해당하지 않으면 null */
+  #placeWithoutNews = null;
+
   /** @param {{ store, catalog, buildInfo, metrics, baseMap }} dependencies */
   constructor({ store, catalog, buildInfo, metrics, baseMap }) {
     this.#store = store;
@@ -69,12 +73,19 @@ export class App {
     return this.#updateChecker.hasUpdate;
   }
 
+  /** 지난 방문 이후 이 위치에 신규 공고가 없는지 */
+  get hasNoNews() {
+    return (
+      this.state.place !== null && this.state.place === this.#placeWithoutNews
+    );
+  }
+
   start() {
     this.metrics.trackVisit();
-    if (this.state.place) {
-      this.#store.update(resumeVisit(this.catalog, this.state));
-    }
-    const sharedChanges = this.#readSharedChanges();
+    if (this.state.place) this.#resumeVisit();
+    const sharedChanges = this.#isReopenedApp
+      ? null
+      : this.#readSharedChanges();
     if (sharedChanges) this.#applySharedChanges(sharedChanges);
     this.#showFirstView();
     this.#store.subscribe(() => this.#refresh());
@@ -123,7 +134,7 @@ export class App {
     this.#updateAndFit(selectLostDay(this.catalog, this.state, lostDay));
     const { firstDay } = this.catalog.meta;
     if (lostDay && lostDay < firstDay) {
-      this.toast(`${formatMonthDay(firstDay)} 이후 발견분만 있어요`);
+      this.toast(`${formatMonthDay(firstDay)} 이후에 발견된 동물만 있어요`);
     }
   }
 
@@ -184,7 +195,7 @@ export class App {
   }
 
   openCandidates() {
-    this.sheet.openReview(this.finder.candidates(), '문의 후보');
+    this.sheet.openReview(this.finder.candidates(), '우리 아이 후보');
   }
 
   openHeld() {
@@ -271,7 +282,8 @@ export class App {
     this.filterChips = new FilterChips(this);
     this.statusPanel = new StatusPanel(this);
     this.sheet = new Sheet(this, sheetNode);
-    this.backButton = new BackButton(() => this.#onBack());
+    // 돌아온 주소에는 화면을 열 때의 실종 조건이 담겨 있다
+    this.backButton = new BackButton(() => this.#writeAddress());
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
     this.zoomButtons = new ZoomButtons(this);
@@ -283,6 +295,7 @@ export class App {
     this.mapView.onUserMove(() => {
       if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
     });
+    this.mapView.onDragStart(() => this.statusPanel.fold());
     this.mapView.onLongPress((point) => this.#placeByLongPress(point));
   }
 
@@ -369,6 +382,18 @@ export class App {
     window.history.replaceState(window.history.state, '', address);
   }
 
+  #resumeVisit() {
+    this.#store.update(resumeVisit(this.catalog, this.state));
+    this.#updateQueries();
+    const hasNews = this.finder.newOnes().length > 0;
+    this.#placeWithoutNews = hasNews ? null : this.state.place;
+  }
+
+  /** iOS 홈 화면 앱은 늘 추가할 때의 주소로 열린다. 저장된 조건이 있으면 그쪽이 더 최근이다 */
+  get #isReopenedApp() {
+    return isIos() && isHomeScreenApp() && this.#store.hasSavedState;
+  }
+
   /** 공유 링크나 북마크를 적용했을 때 바뀔 상태. 바뀌는 실종 조건이 없으면 null */
   #readSharedChanges() {
     const shared = fromShareHash(window.location.hash);
@@ -386,13 +411,6 @@ export class App {
     if (previous.place) {
       this.#toastWithUndo('링크의 실종 조건을 적용했어요', previous);
     }
-  }
-
-  /** 공고 상세가 열려 있으면 상세만 닫고, 아니면 이전 페이지로 간다 */
-  #onBack() {
-    this.#writeAddress(); // 돌아온 주소에는 상세를 처음 열 때의 조건이 담겨 있다
-    if (this.sheet.isOpen) this.closeSheet();
-    else window.history.back();
   }
 
   #placeByLongPress(point) {

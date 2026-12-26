@@ -103,29 +103,25 @@ export class NoticeFinder {
     return this.matchesSearch(notice) && this.isInside(notice);
   }
 
-  /** 범위 안에서 응답한 공고(제외, 보류, 문의 후보) */
+  /** 범위 안에서 응답한 공고(제외, 보류, 우리 아이 후보) */
   answeredNearby() {
     return this.#catalog.notices.filter(
       (notice) => this.verdictOf(notice) && this.isRelevant(notice),
     );
   }
 
+  /** '보류'로 표시한 공고. 조건을 바꿔도 찾을 수 있게 검색 범위와 무관하게 전부 */
   held() {
-    return this.nearby().filter(
-      (notice) => this.verdictOf(notice) === VERDICT.HELD,
-    );
+    return this.#answeredWith(VERDICT.HELD);
   }
 
   /** '우리 아이 같아요'로 표시한 공고. 검색 범위와 무관하게 전부 */
   candidates() {
-    return this.#catalog.notices.filter(
-      (notice) => this.verdictOf(notice) === VERDICT.CANDIDATE,
-    );
+    return this.#answeredWith(VERDICT.CANDIDATE);
   }
 
   rejectedCount() {
-    return this.#catalog.notices.filter((notice) => this.#isRejected(notice))
-      .length;
+    return this.#answeredWith(VERDICT.REJECTED).length;
   }
 
   /** 상세 위치를 몰라 범위 밖인데도 넉넉히 포함한 공고 수 */
@@ -159,6 +155,12 @@ export class NoticeFinder {
 
   newOnes() {
     return this.unanswered().filter((notice) => this.isNew(notice));
+  }
+
+  #answeredWith(verdict) {
+    return this.#catalog.notices.filter(
+      (notice) => this.verdictOf(notice) === verdict,
+    );
   }
 
   #isRejected(notice) {

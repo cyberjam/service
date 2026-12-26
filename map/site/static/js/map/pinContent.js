@@ -51,7 +51,7 @@ const describeGroup = ({ representative, notices }) => ({
   },
 });
 
-/** 묶인 공고 중 하나라도 해당하면 적용하는 CSS 클래스. 문의 후보가 보류보다 앞선다 */
+/** 묶인 공고 중 하나라도 해당하면 적용하는 CSS 클래스. 우리 아이 후보가 보류보다 앞선다 */
 const memberClasses = (notices, finder) => {
   const verdicts = new Set(notices.map((notice) => finder.verdictOf(notice)));
   const isCandidate = verdicts.has(VERDICT.CANDIDATE);

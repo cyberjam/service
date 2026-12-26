@@ -16,12 +16,20 @@ const headlineOf = (changes) => {
 
 test('단계에 따라 제목과 첫 문장이 달라진다', () => {
   assert.deepEqual(headlineOf({ stage: STAGE.NOT_COLLECTED }), [
-    '공고 반영 전',
-    '12월 25일 09:17 기준 데이터예요. 이후 공고는 다음 갱신 때 반영돼요.',
+    '실종일 공고는 아직 없어요',
+    '당일 공고는 오전 7~9시부터 반영돼요. (12월 25일 09:17 기준)',
   ]);
+  const delayed = { stage: STAGE.NOT_COLLECTED, isStale: true };
+  assert.equal(
+    guideLead(createSituation(delayed)),
+    '12월 25일 09:17 기준 데이터예요. 이후 공고는 다음 갱신 때 반영돼요.',
+  );
   assert.deepEqual(
     headlineOf({ stage: STAGE.UNANSWERED, unansweredCount: 5 }),
-    ['실종 대응 방법', '연남동 반경 10km 내 미확인 강아지 5마리가 있어요.'],
+    [
+      '실종 대응 방법',
+      '연남동 반경 10km 안에 확인하지 않은 강아지가 5마리 있어요.',
+    ],
   );
   assert.deepEqual(headlineOf(), [
     '확인 완료',
@@ -44,22 +52,22 @@ test('데이터에 없는 기간과 갱신 지연은 해당할 때만 알린다'
   const advice = '보호소 입소 전이거나 시민이 임시보호 중일 수 있어요.';
   assert.deepEqual(guideNotes(createSituation()), [advice]);
   assert.deepEqual(guideNotes(createSituation({ hasLostDay: false })), [
-    '11월 25일 이후 발견분만 반영되어 있어요. 실종일이 그 이전이면 공식 사이트에서 조회하세요.',
+    '11월 25일 이후에 발견된 동물만 있어요. 실종일이 그 이전이면 공식 사이트에서 조회하세요.',
     advice,
   ]);
   assert.deepEqual(
     guideNotes(
-      createSituation({ missingPeriod: '11월 20일~11월 24일', isStale: true }),
+      createSituation({ missingPeriod: '11월 24일 이전', isStale: true }),
     ),
     [
-      '11월 20일~11월 24일 발견분은 데이터에 없어요. 해당 기간은 공식 사이트에서 반드시 조회하세요.',
+      '11월 24일 이전에 발견된 동물은 데이터에 없어요. 공식 사이트에서 반드시 조회하세요.',
       '갱신이 지연되고 있어요. 12월 25일 09:17 이후 공고는 공식 사이트에서 확인하세요.',
       advice,
     ],
   );
 });
 
-test('문의 후보가 있으면 연락을, 실종 직후면 수색을 먼저 권한다', () => {
+test('우리 아이 후보가 있으면 연락을, 실종 직후면 수색을 먼저 권한다', () => {
   const adviceFor = (changes) => guideNotes(createSituation(changes)).at(-1);
   assert.match(adviceFor({ candidateCount: 2 }), /2건 있어요. 보호소에 먼저/);
   assert.match(

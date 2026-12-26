@@ -31,17 +31,20 @@ const widerSteps = ({ species }, radiusKm) => {
   return RADIUS_STEPS_KM.filter((step) => step > radiusKm && step <= limitKm);
 };
 
-/** 적용할 반경을 정한다. 선택한 반경에 공고가 없으면 공고가 나오는 단계까지 넓힌다 */
+/**
+ * 적용할 반경을 정한다. 선택한 반경에 공고가 없으면 공고가 나오는 단계까지 넓힌다.
+ * 실종 직후에는 멀리 있는 공고도 대부분 실종 전날 발견분이라 넓히지 않는다.
+ */
 export const chooseRadius = (catalog, state) => {
   if (!state.place) return { radiusKm: state.radiusKm, expandedFromKm: 0 };
 
   const radiusKm = startingRadius(state);
   const finder = new NoticeFinder(catalog, { ...state, radiusKm });
   const coverage = new DataCoverage(catalog.meta, state.lostDay);
+  const isTooEarly = coverage.isLostAfterCollection || coverage.isJustLost;
   const hasNotices =
     finder.nearby().length > 0 || finder.answeredNearby().length > 0;
-  if (coverage.isLostAfterCollection || hasNotices)
-    return { radiusKm, expandedFromKm: 0 };
+  if (isTooEarly || hasNotices) return { radiusKm, expandedFromKm: 0 };
 
   const widerKm = widerSteps(state, radiusKm).find(
     (step) => finder.unanswered(step).length > 0,

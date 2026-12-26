@@ -1,5 +1,6 @@
 /** 조건 칩에 나열할 동물 종류와 외형 조건 */
 import { criteriaFor, hasAppearance } from '../../domain/appearance.js';
+import { isVagueBreed } from '../../domain/notice.js';
 import { SPECIES_CHOICES } from './speciesChoices.js';
 
 /** 종류를 가리지 않는 '전체'의 값은 null */
@@ -53,4 +54,15 @@ export const listAppearanceCriteria = ({ catalog, state }) => {
       value,
     };
   });
+};
+
+/** 방금 고른 외형 조건이 공고에 어떻게 쓰이는지 알리는 문구. 알릴 것이 없으면 '' */
+export const describeSelection = ({ state, finder }, { name, value }) => {
+  if (value === '') return '';
+  if (state.place) {
+    const hasOrder = finder.unanswered().length > 1;
+    return hasOrder ? '모든 공고를 비슷한 순으로 보여 드려요' : '';
+  }
+  const isSpecificBreed = name === 'breed' && !isVagueBreed(value);
+  return isSpecificBreed ? '믹스로 등록됐을 수도 있어요' : '';
 };

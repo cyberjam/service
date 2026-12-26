@@ -51,7 +51,7 @@ test('종료된 공고와 상세 위치를 모르는 공고를 구분한다', ()
   const content = describeRecords([
     createRecord({ noticeEnd: '20261224', errorKm: 5 }),
   ]);
-  assert.equal(content.deadlineLabel, '공고 종료');
+  assert.equal(content.deadlineLabel, '보호 중');
   assert.deepEqual(activeClasses(content), ['ended', 'vague']);
 });
 
@@ -73,7 +73,7 @@ test('공고가 많이 모일수록 핀이 커진다', () => {
   assert.equal(sizeOf(100), 50);
 });
 
-test('묶인 공고의 응답을 표시하고, 문의 후보가 보류보다 앞선다', () => {
+test('묶인 공고의 응답을 표시하고, 우리 아이 후보가 보류보다 앞선다', () => {
   const [held, candidate] = [createRecord(), createRecord()];
   const classesFor = (verdicts) =>
     activeClasses(describeRecords([held, candidate], { state: { verdicts } }));

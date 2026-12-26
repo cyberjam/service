@@ -1,7 +1,8 @@
 import { button, element, setChildren } from './dom.js';
 
-const MESSAGE_MS = 2600;
-const ACTION_MS = 6000;
+const MESSAGE_MS = 5000;
+/** 되돌리기를 놓치지 않게 오래 둔다. 그 전에 다른 곳을 누르면 사라진다 */
+const ACTION_MS = 20000;
 
 /** 화면 아래에 잠깐 나타나는 알림 */
 export class Toast {
@@ -9,8 +10,18 @@ export class Toast {
 
   #timer = 0;
 
+  /** 버튼이 있는 알림이 떠 있는지 */
+  #hasAction = false;
+
   constructor(node) {
     this.#node = node;
+    document.addEventListener(
+      'click',
+      ({ target }) => {
+        if (this.#hasAction && !node.contains(target)) this.hide();
+      },
+      { capture: true },
+    );
   }
 
   get isOpen() {
@@ -25,6 +36,7 @@ export class Toast {
       action && this.#createActionButton(action),
     );
     this.#node.hidden = false;
+    this.#hasAction = Boolean(action);
     clearTimeout(this.#timer);
     this.#timer = setTimeout(
       () => this.hide(),
@@ -34,6 +46,7 @@ export class Toast {
 
   hide() {
     this.#node.hidden = true;
+    this.#hasAction = false;
   }
 
   #createActionButton({ label, onSelect }) {
