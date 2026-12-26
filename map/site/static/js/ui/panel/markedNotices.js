@@ -9,8 +9,14 @@ const countAnswers = (finder, verdict) => ({
   vanishedCount: finder.vanished(verdict).length,
 });
 
-const createLabel = ({ text, note }) =>
-  element('b', '', text, note && element('small', '', note));
+const createLabel = ({ prefix, text, note }) =>
+  element(
+    'b',
+    '',
+    prefix && element('span', 'label-prefix', prefix),
+    text,
+    note && element('small', '', note),
+  );
 
 /**
  * '우리 아이 같아요'와 '보류'로 표시한 공고를 다시 여는 버튼.

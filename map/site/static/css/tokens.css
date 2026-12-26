@@ -36,6 +36,8 @@
   --color-text-faint: #75695a;
   --color-surface: #ffffff;
   --color-surface-soft: #f6f1e7;
+  /* 지도 위에 띄우는 하단 바와 검색창 */
+  --color-glass: rgba(255, 255, 255, 0.86);
   --color-border: #e4dccd;
   --color-shadow: rgba(34, 28, 20, 0.16);
 
@@ -143,6 +145,7 @@
     --color-text-faint: #a99d8a;
     --color-surface: #221f1a;
     --color-surface-soft: #2d2922;
+    --color-glass: rgba(34, 31, 26, 0.8);
     --color-border: #423c32;
     --color-shadow: rgba(0, 0, 0, 0.5);
 

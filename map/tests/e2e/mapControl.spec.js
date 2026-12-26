@@ -89,13 +89,13 @@ test('묶인 핀을 누르면 나뉜 핀이 가리지 않게 확대하고, 뒤�
   const start = await readMapPosition(page);
   await map.clusterPin(CROWDED_TOWN, await map.readCount()).click();
 
-  const chips = await page.locator('#filter-chips .chip').first().boundingBox();
+  const search = await page.locator('#search-form').boundingBox();
   const panel = await page.locator('#status-panel').boundingBox();
   const pins = await map.pins.all();
   const boxes = await Promise.all(pins.map((pin) => pin.boundingBox()));
   expect(boxes.length).toBeGreaterThan(1);
   boxes.forEach(({ y, height }) => {
-    expect(y).toBeGreaterThan(chips.y + chips.height);
+    expect(y).toBeGreaterThan(search.y + search.height);
     expect(y + height).toBeLessThan(panel.y);
   });
 
@@ -139,9 +139,8 @@ test('확대해서 보다가 휴대폰을 돌려도 확대한 상태를 유지�
 }) => {
   const { width, height } = page.viewportSize();
   await map.searchPlace(CROWDED_TOWN);
-  const zoomIn = page.getByRole('button', { name: '지도 확대' });
-  await zoomIn.click();
-  await zoomIn.click();
+  await map.pressZoom('지도 확대');
+  await map.pressZoom('지도 확대');
   const zoomedWidth = await map.readSearchAreaWidth();
   await page.setViewportSize({ width: height, height: width });
   await page.waitForTimeout(500);

@@ -80,6 +80,7 @@
     <link rel="stylesheet" href="static/css/map.css" />
     <link rel="stylesheet" href="static/css/search.css" />
     <link rel="stylesheet" href="static/css/panel.css" />
+    <link rel="stylesheet" href="static/css/dock.css" />
     <link rel="stylesheet" href="static/css/sheet.css" />
     <link rel="stylesheet" href="static/css/guide.css" />
     <link rel="stylesheet" href="static/css/dialog.css" />
@@ -140,6 +141,20 @@
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
+          <button
+            type="button"
+            class="icon-button popover-toggle"
+            aria-label="더보기"
+            aria-expanded="false"
+            aria-controls="more-items"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5.5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="18.5" cy="12" r="1.8" />
+            </svg>
+          </button>
+          <div id="more-items">
           <button type="button" class="icon-button" id="share-button" aria-label="지도 공유">
             <svg
               width="21"
@@ -172,10 +187,16 @@
               <path d="M12 11v5.2M12 7.6v.1" />
             </svg>
           </button>
+          </div>
         </form>
         <ul id="search-results" role="listbox" aria-label="검색 결과" hidden></ul>
         <p id="search-status" class="visually-hidden" role="status"></p>
-        <div id="filter-chips"></div>
+        <div
+          id="filter-chips"
+          role="group"
+          aria-label="우리 아이 특징"
+          tabindex="-1"
+        ></div>
       </div>
 
       <div id="zoom-controls">
@@ -265,9 +286,18 @@
         <div id="nearby-controls" hidden>
           <p id="condition-question"></p>
           <button type="button" id="secondary-action" hidden></button>
+          <button type="button" id="rejected-button" hidden></button>
+          <div id="dock">
           <div class="control-row">
+            <button
+              type="button"
+              class="dock-item popover-toggle"
+              id="species-toggle"
+              aria-expanded="false"
+              aria-controls="species-choices"
+            ></button>
             <div class="choice-group" id="species-choices" role="group" aria-label="동물 종류"></div>
-            <label class="lost-day" id="lost-day">
+            <label class="lost-day dock-item" id="lost-day">
               <span id="lost-day-label"></span>
               <svg
                 width="16"
@@ -286,8 +316,23 @@
             </label>
           </div>
           <div class="control-row">
+            <button
+              type="button"
+              class="dock-item popover-toggle"
+              id="radius-toggle"
+              aria-expanded="false"
+              aria-controls="radius-choices"
+            ></button>
             <div class="choice-group" id="radius-choices" role="group" aria-label="검색 반경"></div>
+            <button
+              type="button"
+              class="dock-item popover-toggle"
+              id="features-toggle"
+              aria-expanded="false"
+              aria-controls="filter-chips"
+            ></button>
             <button type="button" class="primary-button" id="primary-action"></button>
+          </div>
           </div>
         </div>
       </section>

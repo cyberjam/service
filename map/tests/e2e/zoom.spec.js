@@ -70,16 +70,15 @@ test('확대 버튼을 여러 번 눌러도 실종 위치가 제자리에 있다
   const marker = page.locator('.lost-marker');
   const [x, y] = await centerOf(marker);
   const initialWidth = await map.readSearchAreaWidth();
-  const zoomIn = zoomButton(page, '지도 확대');
-  await zoomIn.click();
-  await zoomIn.click();
+  await map.pressZoom('지도 확대');
+  await map.pressZoom('지도 확대');
   await expectSearchAreaWider(map, initialWidth * 3);
 
   const [zoomedX, zoomedY] = await centerOf(marker);
   expect(Math.hypot(zoomedX - x, zoomedY - y)).toBeLessThan(12);
 });
 
-test('현황판을 접은 뒤에 확대해도 실종 위치가 화면에 남는다', async ({
+test('지도를 조금 옮긴 뒤에 확대해도 실종 위치가 화면에 남는다', async ({
   map,
   page,
 }) => {
@@ -91,12 +90,10 @@ test('현황판을 접은 뒤에 확대해도 실종 위치가 화면에 남는�
     to: [[x - 60, y + 30]],
     durationMs: QUICK_MOVE_MS,
   });
-  await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
 
   const position = await centerOf(marker);
-  const zoomIn = zoomButton(page, '지도 확대');
-  await zoomIn.click();
-  await zoomIn.click();
+  await map.pressZoom('지도 확대');
+  await map.pressZoom('지도 확대');
   const [zoomedX, zoomedY] = await centerOf(marker);
   expect(Math.hypot(zoomedX - position[0], zoomedY - position[1])).toBeLessThan(
     3,
@@ -156,7 +153,7 @@ animatedTest('확대되는 도중에도 지도를 끌 수 있다', async ({ map,
   await page.waitForTimeout(ZOOM_SETTLE_MS);
   const marker = page.locator('.lost-marker');
   const [x, y] = await centerOf(marker);
-  await zoomButton(page, '지도 확대').click();
+  await map.pressZoom('지도 확대');
   await moveFingers(page, {
     from: [[x, y]],
     to: [[x, y + 100]],
@@ -192,7 +189,7 @@ animatedTest(
     await expect(crowdedPin).toHaveCount(0);
     await page.waitForTimeout(ZOOM_SETTLE_MS);
 
-    await zoomButton(page, '지도 축소').click();
+    await map.pressZoom('지도 축소');
     // click() 은 움직임이 끝날 때까지 기다린다
     await map.pins.last().dispatchEvent('click');
     await page.waitForTimeout(ZOOM_SETTLE_MS);
@@ -208,7 +205,7 @@ animatedTest(
     await map.searchPlace(CROWDED_TOWN);
     await map.clusterPin(CROWDED_TOWN, await map.readCount()).click();
     // 카드를 열 때 확대하지 않고 옮기기만 할 만큼 미리 확대한다
-    await zoomButton(page, '지도 확대').click();
+    await map.pressZoom('지도 확대');
     await page.waitForTimeout(ZOOM_SETTLE_MS);
     const marker = page.locator('.lost-marker');
     const [x, y] = await centerOf(marker);
@@ -425,7 +422,7 @@ test('버튼으로 확대하면 두 손가락 확대를 한 번만 알려 준다
 test('확대 안내가 되돌리기 알림을 가리지 않는다', async ({ map, page }) => {
   await map.searchPlace(CROWDED_TOWN);
   await page.getByRole('button', { name: '실종 위치 초기화' }).click();
-  await zoomButton(page, '지도 확대').click();
+  await map.pressZoom('지도 확대');
   await expect(
     map.toast.getByRole('button', { name: '되돌리기' }),
   ).toBeVisible();

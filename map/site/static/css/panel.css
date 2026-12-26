@@ -94,7 +94,7 @@
   font-size: var(--text-label);
 }
 
-#candidates-button span {
+#candidates-button > span {
   position: relative;
   width: 38px;
   height: 38px;
@@ -223,6 +223,11 @@
   gap: 8px;
 }
 
+/* 휴대폰에서는 하단 바가 된다(dock.css) */
+#dock {
+  display: contents;
+}
+
 #condition-question {
   color: var(--color-accent-text);
   font-size: var(--text-action);
@@ -248,7 +253,7 @@
 
 /* 현황판을 스크롤해도 주요 버튼은 늘 아래에 보인다. 현황판의 아래쪽 여백은 이 줄이 갖는다 */
 #overview-actions,
-#nearby-controls > :last-child {
+#dock > :last-child {
   position: sticky;
   bottom: 0;
   padding-bottom: 10px;
@@ -257,7 +262,7 @@
 
 /* 화면을 150% 이상 확대하면 이 줄이 종류와 실종일을 가리므로 함께 스크롤한다 */
 @media (max-width: 280px) {
-  #nearby-controls > :last-child {
+  #dock > :last-child {
     position: static;
   }
 }
@@ -363,7 +368,9 @@
   .folded #panel-status,
   .folded #replay-slider,
   .folded #replay-button,
-  .folded #nearby-controls > :not(:last-child),
+  .folded #condition-question,
+  .folded #secondary-action,
+  .folded #dock > :first-child,
   .folded #radius-choices {
     display: none;
   }

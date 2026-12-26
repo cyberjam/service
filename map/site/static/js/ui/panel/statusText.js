@@ -123,7 +123,11 @@ export const nextActions = (nearby) => {
   const defaultLabel = isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
   return {
     primary: { label: startLabel(nearby) || defaultLabel, opensGuide: false },
-    secondary: { ...guide, label: '관할 보호소 연락처·대응 방법' },
+    secondary: {
+      ...guide,
+      label: '관할 보호소 연락처·대응 방법',
+      dockLabel: '보호소 연락처',
+    },
   };
 };
 
@@ -135,9 +139,13 @@ const describeVanished = ({ totalCount, vanishedCount }) => {
     : `${vanishedCount}마리 상태 확인 필요`;
 };
 
-/** 우리 아이 후보 버튼의 문구. vanishedCount 는 totalCount 의 일부다 */
+/**
+ * 우리 아이 후보 버튼의 문구. vanishedCount 는 totalCount 의 일부다.
+ * prefix 는 좁은 하단 바 위에서 숨긴다(dock.css).
+ */
 export const candidateLabel = (counts) => ({
-  text: `우리 아이 후보 ${counts.totalCount}마리`,
+  prefix: '우리 아이 ',
+  text: `후보 ${counts.totalCount}마리`,
   note: describeVanished(counts),
 });
 
@@ -152,6 +160,9 @@ export const shortHeldLabel = ({ totalCount, vanishedCount }) => ({
   text: `보류 ${totalCount}마리`,
   note: vanishedCount > 0 ? '상태 확인' : '',
 });
+
+/** 제외한 공고를 다시 여는 버튼의 문구 */
+export const rejectedLabel = (count) => `제외 ${count}마리`;
 
 /** 실종 위치를 지정하기 전의 안내문 */
 export const leadText = ({ isStale, collectedText }) =>

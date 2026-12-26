@@ -121,6 +121,8 @@ test('지도를 두 번 탭해 카드를 닫아도 그 자리에 나타난 조�
   map,
   page,
 }) => {
+  // 가로로 든 휴대폰에서는 카드를 닫으면 지도를 누른 자리에 조건 칩이 나타난다
+  await page.setViewportSize({ width: 900, height: 390 });
   const colorSelect = page.getByLabel('색상', { exact: true });
   const colorPoint = await centerOf(colorSelect);
   await map.startReview();

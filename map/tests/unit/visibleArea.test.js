@@ -45,7 +45,7 @@ test('세로 화면에서는 위쪽 검색창과 아래쪽 현황판을 피한�
     paddingBottomRight: [14, 180],
   });
   assert.deepEqual(searchAreaPadding(PHONE), {
-    paddingTopLeft: [22, 132],
+    paddingTopLeft: [22, 78],
     paddingBottomRight: [22, 166],
   });
 });
@@ -53,7 +53,7 @@ test('세로 화면에서는 위쪽 검색창과 아래쪽 현황판을 피한�
 test('낮은 화면에서는 위아래 여백을 화면 높이의 비율로 제한한다', () => {
   const lowPhone = { ...PHONE, height: 400, panelTop: 100 };
   assert.deepEqual(searchAreaPadding(lowPhone), {
-    paddingTopLeft: [22, 400 * 0.22],
+    paddingTopLeft: [22, 78],
     paddingBottomRight: [22, 400 * 0.56],
   });
 });
@@ -98,7 +98,7 @@ test('넓은 화면과 가로 휴대폰에서는 왼쪽 현황판을 피한다',
 });
 
 test('실종 위치를 지정하기 전에는 보이는 영역의 가운데를 기준으로 확대한다', () => {
-  assert.deepEqual(zoomAnchor(PHONE, null), { x: 195, y: 373 });
+  assert.deepEqual(zoomAnchor(PHONE, null), { x: 195, y: 346 });
   assert.deepEqual(zoomAnchor(DESKTOP, null), { x: 820, y: 400 });
 });
 
@@ -108,7 +108,7 @@ test('현황판을 접어도 가운데 근처의 실종 위치를 기준으로 �
   assert.equal(zoomAnchor(foldedPhone, lostPoint), lostPoint);
   assert.deepEqual(zoomAnchor(foldedPhone, { x: 195, y: 140 }), {
     x: 195,
-    y: 355,
+    y: 328,
   });
   // 다른 곳을 가운데 두고 확대하는 중이다
   const dragged = { x: 85, y: 256 };

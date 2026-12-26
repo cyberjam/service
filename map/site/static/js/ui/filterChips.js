@@ -7,6 +7,7 @@ import {
   listAppearanceCriteria,
   listSpeciesFilters,
 } from './panel/filterOptions.js';
+import { rejectedLabel } from './panel/statusText.js';
 import { isTouchScreen } from './touch.js';
 
 const ARROW_SIZE = 16;
@@ -156,9 +157,11 @@ export class FilterChips {
 
   /** 맨 앞에 두므로, 좁은 화면에서 다른 칩을 밀어내지 않게 짧게 적는다 */
   #createRejectedChip(rejectedCount) {
-    return button('chip', `제외 ${rejectedCount}마리`, () =>
+    const chip = button('chip', rejectedLabel(rejectedCount), () =>
       this.#app.openRejected(),
     );
+    chip.id = 'rejected-chip';
+    return chip;
   }
 
   /** '전체'(null)를 누르면 외형 조건까지 해제한다 */

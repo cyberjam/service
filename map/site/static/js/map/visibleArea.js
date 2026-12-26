@@ -17,6 +17,7 @@ export const isWide = ({ width, height }) => width >= 820 && height > 520;
 /**
  * 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격.
  * 핀은 가리키는 위치보다 위에 그려지므로, 휴대폰에서 top 은 칩의 아래쪽 끝(118px)보다 크게 둔다.
+ * 실종 위치를 지정한 휴대폰에는 칩이 없어 검색창의 아래쪽 끝(64px)보다 크게 둔다.
  */
 const COUNTRY_MARGIN = {
   wide: { panel: 24, vertical: 24, right: 40 },
@@ -35,7 +36,7 @@ const SEARCH_MARGIN = {
   phone: {
     panel: 4,
     side: 22,
-    top: 132,
+    top: 78,
     maxTopRatio: 0.22,
     maxBottomRatio: 0.56,
   },

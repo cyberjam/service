@@ -12,20 +12,83 @@ test('지도를 움직이면 현황판을 접고, 누르면 다시 펼친다', a
   map,
   page,
 }) => {
-  await map.searchPlace(CROWDED_TOWN);
   await dragMap(page);
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
   await expect(map.title).toBeVisible();
-  await expect(map.count).toBeVisible();
-  await expect(map.nextButton).toBeVisible();
   await expect(map.status).toBeHidden();
-  await expect(map.speciesButton('강아지')).toBeHidden();
 
   await map.title.click();
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'true');
-  await expect(map.speciesButton('강아지')).toBeVisible();
+  await expect(map.status).toBeVisible();
   await map.title.click();
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('실종 위치를 지정하면 하단 바에서 조건을 고르고, 다른 곳을 누르면 선택지가 닫힌다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const speciesToggle = page.locator('#species-toggle');
+  await speciesToggle.click();
+  await expect(map.speciesButton('고양이')).toBeVisible();
+  await page.locator('#radius-toggle').click();
+  await expect(map.speciesButton('고양이')).toBeHidden();
+  await expect(map.radiusButton(5)).toBeVisible();
+  await page.touchscreen.tap(60, 200);
+  await expect(map.radiusButton(5)).toBeHidden();
+  await expect(map.sheet).toBeHidden();
+
+  await map.selectSpecies('고양이');
+  await expect(map.speciesButton('고양이')).toBeHidden();
+  await expect(speciesToggle).toHaveText('고양이');
+});
+
+test('특징을 고르면 알림이 뜬 채로 다른 특징을 이어서 고를 수 있다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  await map.openPopover('filter-chips');
+  await page.getByLabel('색상').selectOption({ label: '흰색' });
+  await expect(map.toast).toBeVisible();
+  await page.getByLabel('크기').click({ trial: true });
+  await page.getByLabel('색상').click({ trial: true });
+  await page.getByLabel('성별').selectOption('female');
+  await expect(page.locator('#features-toggle')).toHaveText('2개');
+});
+
+test('지도 정보를 닫으면 초점이 더보기 버튼으로 돌아온다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const moreButton = page.getByRole('button', { name: '더보기' });
+  await moreButton.press('Enter');
+  await page.getByRole('button', { name: '지도 정보' }).press('Enter');
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(moreButton).toBeFocused();
+});
+
+test('지도를 움직이는 동안 하단 바가 줄어들고, 멈추면 되돌아온다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const dock = page.locator('#dock');
+  const { width } = await dock.boundingBox();
+  await moveFingers(page, {
+    from: [[60, 300]],
+    to: [[100, 340]],
+    durationMs: 200,
+    onTouched: () => expect(map.status).toBeVisible(),
+  });
+  await expect(map.status).toBeHidden();
+  expect((await dock.boundingBox()).width).toBeLessThan(width);
+  await expect(map.nextButton).toBeVisible();
+  await expect(map.status).toBeVisible();
+  await expect.poll(async () => (await dock.boundingBox()).width).toBe(width);
 });
 
 test('손잡이를 누르거나 위아래로 밀어 현황판을 접고 펼친다', async ({
@@ -48,20 +111,10 @@ test('손잡이를 누르거나 위아래로 밀어 현황판을 접고 펼친�
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('접힌 현황판도 실종 위치를 지정하거나 보류한 공고가 생기면 펼친다', async ({
-  map,
-  page,
-}) => {
+test('접힌 현황판도 보류한 공고가 생기면 펼친다', async ({ map, page }) => {
   await dragMap(page);
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
   await map.searchPlace(CROWDED_TOWN);
-  await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'true');
-
-  await dragMap(page);
-  await map.startReview();
-  await map.answer('우리 아이 아니에요');
-  await map.closeSheet();
-  await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
   await map.startReview();
   await map.answer('보류');
   await map.closeSheet();

@@ -21,9 +21,9 @@ test('지도를 공유하면 실종 조건을 적은 글과 주소를 함께 보
   page,
 }) => {
   const { map, sharedTexts } = await openNearbyMap(page);
-  await map.speciesButton('강아지').click();
+  await map.selectSpecies('강아지');
   await map.selectLostDay(5);
-  await page.getByRole('button', { name: '지도 공유' }).click();
+  await map.shareMap();
 
   await expect.poll(() => sharedTexts).toHaveLength(1);
   const [message, address] = sharedTexts[0].split('\n');
@@ -41,7 +41,7 @@ test('실종일을 이전으로만 지정하면 공유하는 글에도 그렇게
   const label = await earlier.textContent();
   expect(label).toMatch(/^\d+월 \d+일 이전$/);
   await map.lostDaySelect.selectOption(label);
-  await page.getByRole('button', { name: '지도 공유' }).click();
+  await map.shareMap();
   await expect.poll(() => sharedTexts).toHaveLength(1);
   expect(sharedTexts[0]).toContain(`연남동에서 ${label}에 실종된`);
 
@@ -60,5 +60,7 @@ test('카드를 보는 동안에는 공유 버튼이 그 공고를 보낸다', a
   expect(sharedTexts[0]).toContain(`공고번호 ${noticeNo}`);
 
   await map.closeSheet();
-  await expect(page.getByRole('button', { name: '지도 공유' })).toBeVisible();
+  await map.shareMap();
+  await expect.poll(() => sharedTexts).toHaveLength(2);
+  expect(sharedTexts[1]).toContain(page.url());
 });

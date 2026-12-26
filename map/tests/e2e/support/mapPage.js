@@ -66,14 +66,47 @@ export class MapPage {
 
   speciesButton(label) {
     return this.page
-      .getByRole('group', { name: '동물 종류' })
-      .getByRole('button', { name: label });
+      .getByRole('group', { name: '동물 종류', includeHidden: true })
+      .getByRole('button', { name: label, includeHidden: true });
   }
 
   radiusButton(radiusKm) {
     return this.page
-      .getByRole('group', { name: '검색 반경' })
-      .getByRole('button', { name: `${radiusKm}킬로미터`, exact: true });
+      .getByRole('group', { name: '검색 반경', includeHidden: true })
+      .getByRole('button', {
+        name: `${radiusKm}킬로미터`,
+        exact: true,
+        includeHidden: true,
+      });
+  }
+
+  /** 휴대폰의 하단 바와 '더보기'는 버튼을 눌러야 선택지가 뜬다 */
+  async openPopover(id) {
+    const toggle = this.page.locator(`[aria-controls="${id}"]`);
+    if (await toggle.isVisible()) await toggle.click();
+  }
+
+  async selectSpecies(label) {
+    await this.openPopover('species-choices');
+    await this.speciesButton(label).click();
+  }
+
+  async selectRadius(radiusKm) {
+    await this.openPopover('radius-choices');
+    await this.radiusButton(radiusKm).click();
+  }
+
+  async shareMap() {
+    await this.openPopover('more-items');
+    await this.page.getByRole('button', { name: '지도 공유' }).click();
+  }
+
+  /**
+   * 하단 바가 있는 화면에서는 버튼이 보이지 않고 키보드로만 누를 수 있다
+   * @param {string} label  '지도 확대', '지도 축소'
+   */
+  async pressZoom(label) {
+    await this.page.getByRole('button', { name: label }).press('Enter');
   }
 
   /** @param {number} daysAgo  오늘은 0 */

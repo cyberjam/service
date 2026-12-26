@@ -17,6 +17,8 @@ import { REPLAY_MODE } from './replayMode.js';
 export class StatusPanel {
   #app;
 
+  #root = document.getElementById('app');
+
   #node = document.getElementById('status-panel');
 
   #updateButton = document.getElementById('update-button');
@@ -77,7 +79,22 @@ export class StatusPanel {
     if (this.#app.replay.mode !== REPLAY_MODE.PLAYBACK) this.#fold.fold();
   }
 
+  unfold() {
+    this.#fold.unfold();
+  }
+
+  /** 하단 바에 가리지 않게 지도를 맞추려면 먼저 본래 높이로 되돌려야 한다 */
+  restoreDock() {
+    this.#fold.restoreDock();
+  }
+
+  /** 지도가 멈췄을 때 */
+  settle() {
+    this.#fold.settle();
+  }
+
   render() {
+    this.#root.classList.toggle('has-place', this.#app.state.place !== null);
     this.#unfoldForNews();
     this.#updateButton.hidden = !this.#app.hasUpdate;
     this.#markedNotices.render();
@@ -123,7 +140,7 @@ export class StatusPanel {
 
   /** 지도 위의 버튼과 출처를 현황판 위로 띄울 수 있게 높이를 CSS 변수로 알린다 */
   #publishHeight() {
-    const { style } = document.getElementById('app');
+    const { style } = this.#root;
     const observer = new ResizeObserver(() =>
       style.setProperty('--panel-height', `${this.#node.offsetHeight}px`),
     );

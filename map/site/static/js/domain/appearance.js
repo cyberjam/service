@@ -174,8 +174,10 @@ export const keepForSpecies = (appearance, species) =>
 const selectedCriteria = (appearance) =>
   APPEARANCE_CRITERIA.filter(({ name }) => appearance[name]);
 
-export const hasAppearance = (appearance) =>
-  selectedCriteria(appearance).length > 0;
+export const countAppearance = (appearance) =>
+  selectedCriteria(appearance).length;
+
+export const hasAppearance = (appearance) => countAppearance(appearance) > 0;
 
 // ── 공고와 비교 ────────────────────────────────────────────
 
