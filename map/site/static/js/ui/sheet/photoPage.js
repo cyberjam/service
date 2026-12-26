@@ -1,9 +1,9 @@
 /** 사진 한 장의 영역. 로딩 문구와 실패했을 때의 재시도를 함께 처리한다 */
 import { button, element, setChildren } from '../dom.js';
 
-/** 사진 대신 표시하는 안내. 할 수 있는 동작이 있으면 버튼을 함께 넣는다 */
-export const createPhotoMessage = (text, actionButton) =>
-  element('div', 'photo-message', element('p', '', text), actionButton);
+/** 사진 대신 표시하는 안내. 할 수 있는 동작이 있으면 버튼이나 링크를 함께 넣는다 */
+export const createPhotoMessage = (text, ...actions) =>
+  element('div', 'photo-message', element('p', '', text), ...actions);
 
 /** 다음에 볼 공고의 첫 사진을 미리 요청해 캐시에 둔다 */
 export const preloadPhoto = (notice) => {

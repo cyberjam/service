@@ -33,6 +33,7 @@ import { ShareButton } from './ui/shareButton.js';
 import { Sheet } from './ui/sheet/sheet.js';
 import { StatusPanel } from './ui/statusPanel.js';
 import { Toast } from './ui/toast.js';
+import { ZoomButtons } from './ui/zoomButtons.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -151,8 +152,12 @@ export class App {
 
   // ── 공고 확인 ──────────────────────────────────────────
 
+  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
   openNearby() {
-    this.#openRankedReview(this.finder.unanswered());
+    const title = hasAppearance(this.state.appearance) ? '비슷한 순' : '거리순';
+    this.sheet.openReview(this.finder.unanswered(), title, {
+      endsWithGuide: true,
+    });
   }
 
   openNotice(notice) {
@@ -165,7 +170,8 @@ export class App {
       return;
     }
     const others = this.finder.unanswered().filter((other) => other !== notice);
-    this.#openRankedReview([notice, ...others]);
+    // 누른 공고가 맨 앞이라 순서의 이름을 적으면 맞지 않는다
+    this.sheet.openReview([notice, ...others], '', { endsWithGuide: true });
   }
 
   openCluster(notices) {
@@ -222,14 +228,20 @@ export class App {
    * @param {object} [animation]  PinLayer.render 의 옵션
    */
   renderPins(animation) {
-    this.pins.render(animation);
-    this.mapView.renderPlaceNames(this.pins.anchors);
+    this.mapView.runAfterRelease(() => {
+      this.pins.render(animation);
+      this.mapView.renderPlaceNames(this.pins.anchors);
+    });
   }
 
   // ── 알림 ───────────────────────────────────────────────
 
   toast(message, action) {
     this.#toast.show(message, action);
+  }
+
+  get isToastOpen() {
+    return this.#toast.isOpen;
   }
 
   /** @param {string} what  조사까지 붙인 대상. '전화번호를' */
@@ -262,6 +274,7 @@ export class App {
     this.backButton = new BackButton(() => this.#onBack());
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
+    this.zoomButtons = new ZoomButtons(this);
   }
 
   #connectMap() {
@@ -270,19 +283,7 @@ export class App {
     this.mapView.onUserMove(() => {
       if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
     });
-    this.mapView.onLongPress((point, afterRelease) =>
-      this.#placeByLongPress(point, afterRelease),
-    );
-    this.#connectZoomButton('zoom-in', () => this.mapView.zoomIn());
-    this.#connectZoomButton('zoom-out', () => this.mapView.zoomOut());
-  }
-
-  /** 재생 중에 확대하면 핀이 계속 바뀌어 보던 곳을 놓치므로 재생을 멈춘다 */
-  #connectZoomButton(id, zoom) {
-    byId(id).addEventListener('click', () => {
-      this.replay.pause();
-      zoom();
-    });
+    this.mapView.onLongPress((point) => this.#placeByLongPress(point));
   }
 
   #connectWindow() {
@@ -360,12 +361,6 @@ export class App {
     this.replay.end();
   }
 
-  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
-  #openRankedReview(notices) {
-    const title = hasAppearance(this.state.appearance) ? '유사도순' : '거리순';
-    this.sheet.openReview(notices, title, { endsWithGuide: true });
-  }
-
   // ── 주소와 방문 ────────────────────────────────────────
 
   /** 주소에 실종 조건을 담아 두면 북마크, 홈 화면 추가, 링크 공유로 같은 화면이 열린다 */
@@ -400,10 +395,10 @@ export class App {
     else window.history.back();
   }
 
-  #placeByLongPress(point, afterRelease) {
+  #placeByLongPress(point) {
     const previous = this.state;
     this.setPlace(this.catalog.regionIndex.placeAt(point), { fly: false });
-    afterRelease(() => {
+    this.mapView.runAfterRelease(() => {
       this.flyToSearchArea();
       this.#toastWithUndo('실종 위치를 변경했어요', previous);
     });

@@ -5,6 +5,7 @@ import {
   centerOffset,
   countryPadding,
   searchAreaPadding,
+  uncoveredCenter,
 } from '../../site/static/js/map/visibleArea.js';
 
 const CLOSED_SHEET = { sheetWidth: 0, sheetHeight: 0 };
@@ -60,6 +61,11 @@ test('넓은 화면과 가로 휴대폰에서는 왼쪽 현황판을 피한다',
     paddingTopLeft: [376, 115.2],
     paddingBottomRight: [70, 16],
   });
+});
+
+test('보이는 영역의 가운데는 검색 범위를 맞춘 자리와 같다', () => {
+  assert.deepEqual(uncoveredCenter(PHONE), [195, 364]);
+  assert.deepEqual(uncoveredCenter(DESKTOP), [820, 400]);
 });
 
 test('공고 상세가 아래에 있으면 핀을 검색창과 공고 상세 사이에 둔다', () => {

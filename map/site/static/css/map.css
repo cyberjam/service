@@ -1,4 +1,4 @@
-/* 지도, 핀, 실종 위치 표시, 확대·축소 버튼, 지도 저작권 */
+/* 지도, 핀, 실종 위치 표시, 확대·축소 버튼, 지도 출처 */
 
 #map {
   position: absolute;
@@ -37,6 +37,8 @@
   z-index: 600;
 }
 
+/* 확대하는 동안 지워지는 타일이 터치를 받으면 두 손가락 확대가 도중에 멈춘다 */
+.leaflet-tile-container,
 .leaflet-pane > svg path {
   pointer-events: none;
 }
@@ -181,12 +183,14 @@
   background: var(--color-surface-soft) center / cover no-repeat;
 }
 
+/* 사진이 도착해 발바닥이 지워져도 그 위를 누르던 손가락으로 지도를 계속 끌 수 있게 한다 */
 .face svg {
   position: absolute;
   inset: 20%;
   width: 60%;
   height: 60%;
   color: var(--color-text-faint);
+  pointer-events: none;
 }
 
 /* 오른쪽 위: 한 핀에 모인 공고 수 */
@@ -401,13 +405,13 @@ path.search-area.faint {
   stroke-opacity: 0;
 }
 
-/* ── 지도 위의 버튼과 저작권 ── 현황판 높이(--panel-height)만큼 띄운다 */
+/* ── 지도 위의 버튼과 출처 ── 현황판 높이(--panel-height)만큼 띄운다 */
 
 #zoom-controls {
   position: absolute;
   z-index: var(--layer-zoom);
   right: var(--edge-right);
-  bottom: calc(var(--panel-height, 74px) + var(--edge-bottom) + 28px);
+  bottom: calc(var(--panel-height, 74px) + var(--edge-bottom) + 12px);
   overflow: hidden;
   border-radius: var(--radius-box);
   background: var(--color-surface);
@@ -425,28 +429,50 @@ path.search-area.faint {
   border-top: 1px solid var(--color-border);
 }
 
-/* 지도를 끌 때 방해되지 않도록 링크만 누를 수 있게 한다 */
+/* 접으면 © 만 남는다. 펼쳐도 확대·축소 버튼에 가리지 않게 너비를 줄인다 */
 #map-credit {
   position: absolute;
   z-index: var(--layer-credit);
-  right: var(--edge-right);
   bottom: calc(var(--panel-height, 74px) + var(--edge-bottom) + 8px);
-  padding: 1px 6px;
-  border-radius: 6px;
+  left: var(--edge-left);
+  min-width: var(--credit-size);
+  max-width: calc(
+    100% - var(--edge-left) - var(--edge-right) - var(--touch-target)
+  );
+  border-radius: calc(var(--credit-size) / 2);
   background: var(--map-label-halo);
   color: var(--map-label);
   font-size: var(--text-badge);
-  line-height: 1.3;
-  text-shadow:
-    0 0 3px var(--map-label-halo),
-    0 0 3px var(--map-label-halo);
-  pointer-events: none;
+  line-height: var(--credit-size);
+
+  --credit-size: 24px;
+}
+
+#map-credit[open] {
+  padding: 0 8px 0 var(--credit-size);
+}
+
+#map-credit summary {
+  width: var(--credit-size);
+  height: var(--credit-size);
+  text-align: center;
+  list-style: none;
+  cursor: pointer;
+}
+
+#map-credit summary::-webkit-details-marker {
+  display: none;
+}
+
+/* 펼치면 © 와 이름을 한 줄에 놓는다 */
+#map-credit[open] summary {
+  position: absolute;
+  left: 0;
 }
 
 #map-credit a {
   color: inherit;
   text-decoration: none;
-  pointer-events: auto;
 }
 
 #map-credit a:hover {
@@ -466,11 +492,13 @@ path.search-area.faint {
   }
 
   #map-credit {
-    bottom: 14px;
+    right: var(--edge-right);
+    bottom: 10px;
+    left: auto;
   }
 }
 
-/* 공고 상세가 오른쪽을 가리는 동안 저작권 표시는 현황판 옆으로 옮긴다 */
+/* 공고 상세가 오른쪽을 가리는 동안 지도 출처는 현황판 옆으로 옮긴다 */
 @media (min-width: 820px) and (min-height: 521px) {
   .sheet-open #map-credit {
     display: block;

@@ -88,7 +88,7 @@ export class StatusPanel {
     this.#nearbyControls.hide();
   }
 
-  /** 지도 위의 버튼과 저작권 표시를 현황판 위로 띄울 수 있게 높이를 CSS 변수로 알린다 */
+  /** 지도 위의 버튼과 출처를 현황판 위로 띄울 수 있게 높이를 CSS 변수로 알린다 */
   #publishHeight() {
     const { style } = document.getElementById('app');
     const observer = new ResizeObserver(() =>

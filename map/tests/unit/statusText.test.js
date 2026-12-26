@@ -184,6 +184,18 @@ test('버튼은 다음에 할 일을 알려 준다', () => {
   );
 });
 
+test('특징을 고르면 버튼이 비슷한 순서로 확인한다는 것을 알린다', () => {
+  const similarFirst = { unansweredCount: 12, isSimilarFirst: true };
+  assert.equal(
+    reviewButtonLabel({ ...similarFirst, newCount: 0 }),
+    '비슷한 순 보기',
+  );
+  assert.equal(
+    reviewButtonLabel({ ...similarFirst, newCount: 3 }),
+    '신규 3마리 확인',
+  );
+});
+
 test('안내문은 갱신이 지연될 때만 바뀐다', () => {
   const leadAt = (meta) => leadText(new DataCoverage({ ...META, ...meta }, ''));
   const guidance =
