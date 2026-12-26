@@ -104,13 +104,16 @@ test('공개된 문의 페이지에 개인정보를 적지 않도록 안내한�
   assert.match(contactText, /이름이나 전화번호는 적지 마세요/);
 });
 
-test('문의 페이지와 지도 저작권은 링크로 연결한다', () => {
+test('문의 페이지와 지도 출처는 링크로 연결한다', () => {
   const sections = createSections();
-  const linkIn = (title) =>
-    sections.get(title).find((part) => typeof part !== 'string').href;
-  assert.equal(linkIn('의견·삭제 요청'), CONTACT_URL);
-  assert.equal(
-    linkIn('데이터 출처'),
+  const linksIn = (title) =>
+    sections
+      .get(title)
+      .filter((part) => typeof part !== 'string')
+      .map(({ href }) => href);
+  assert.deepEqual(linksIn('의견·삭제 요청'), [CONTACT_URL]);
+  assert.deepEqual(linksIn('데이터 출처'), [
+    'https://openmaptiles.org/',
     'https://www.openstreetmap.org/copyright',
-  );
+  ]);
 });

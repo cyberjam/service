@@ -9,6 +9,11 @@ const OPEN_STREET_MAP = {
   href: 'https://www.openstreetmap.org/copyright',
 };
 
+const OPEN_MAP_TILES = {
+  label: 'OpenMapTiles',
+  href: 'https://openmaptiles.org/',
+};
+
 const paragraph = (...sentences) => [sentences.filter(Boolean).join(' ')];
 
 const countText = (notices, isCounted) =>
@@ -146,7 +151,9 @@ const SOURCES = {
   title: '데이터 출처',
   paragraphs: [
     [
-      '공고·보호소: 공공데이터포털 국가동물보호정보시스템. 지도: OpenFreeMap © OpenMapTiles, Data from ',
+      '공고·보호소: 공공데이터포털 국가동물보호정보시스템. 지도: OpenFreeMap © ',
+      OPEN_MAP_TILES,
+      ', Data from ',
       OPEN_STREET_MAP,
       ', Overture Maps Foundation. 행정구역: 통계청, admdongkor.',
     ],

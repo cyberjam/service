@@ -7,6 +7,8 @@ const SLOW_PINCH_MS = 1600;
 const QUICK_MOVE_MS = 200;
 /** 확대와 이동이 모두 끝나는 시간 */
 const ZOOM_SETTLE_MS = 1500;
+/** 지도 출처는 5초 뒤 접힌다 */
+const CREDIT_TIMEOUT_MS = 8000;
 
 /** 다른 테스트와 달리 확대되는 움직임을 보여 준다 */
 const animatedTest = test.extend({
@@ -283,4 +285,14 @@ test('확대 안내가 되돌리기 알림을 가리지 않는다', async ({ map
   await expect(
     map.toast.getByRole('button', { name: '되돌리기' }),
   ).toBeVisible();
+});
+
+test('지도 출처는 잠시 뒤 접히고 누르면 다시 보인다', async ({ page }) => {
+  const credit = page.locator('#map-credit');
+  const link = credit.getByRole('link', { name: 'OpenMapTiles' });
+  await expect(link).toBeVisible();
+  await expect(link).toBeHidden({ timeout: CREDIT_TIMEOUT_MS });
+
+  await credit.getByLabel('지도 출처').click();
+  await expect(link).toBeVisible();
 });

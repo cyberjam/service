@@ -203,8 +203,8 @@ python -m pipeline.rules '주민이 임시보호중. 순함' '예시리 12'
 | 출처 | 용도 | 이용 조건 |
 |---|---|---|
 | 공공데이터포털 [구조동물 조회 서비스](https://www.data.go.kr/data/15098931/openapi.do), [동물보호센터 정보 조회서비스](https://www.data.go.kr/data/15098915/openapi.do)(농림축산검역본부) | 공고, 보호소 | 이용허락범위 제한 없음 |
-| [OpenStreetMap](https://www.openstreetmap.org/copyright) | 지도 바탕, 지명 | ODbL. 출처와 ODbL 표시 |
-| [OpenMapTiles](https://openmaptiles.org) ([OpenFreeMap](https://openfreemap.org) 에서 받은 타일) | 지도 바탕 | 화면에 OpenMapTiles 표시 |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | 지도 바탕, 지명 | ODbL. 출처와 ODbL 표시. 작은 화면에서는 [지침](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines)에 따라 5초 뒤 구석의 © 로 접는다 |
+| [OpenMapTiles](https://openmaptiles.org) ([OpenFreeMap](https://openfreemap.org) 에서 받은 타일) | 지도 바탕 | 화면에 OpenMapTiles 표시. OpenFreeMap 이 안내하는 MapLibre 처럼 작은 화면에서는 접는다 |
 | [Overture Maps](https://docs.overturemaps.org/attribution/) | 지오코딩 참조 자료, 지명 | 도로·시설·마을은 ODbL(마을 일부 CC BY 4.0). 상호는 제공자별로 CDLA Permissive 2.0, Apache 2.0, CC0 |
 | 통계청 SGIS, [vuski/admdongkor](https://github.com/vuski/admdongkor) | 행정구역 이름과 위치 | 공공누리 제1유형, CC BY 4.0. 두 출처 모두 표시 |
 | [Leaflet](https://leafletjs.com) 1.9.4 | 지도 조작 | BSD 2-Clause |
