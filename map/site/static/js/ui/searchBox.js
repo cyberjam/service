@@ -69,9 +69,12 @@ export class SearchBox {
     this.#input.focus();
   }
 
-  /** 실종 위치가 바뀐 경우에만 입력창을 갱신해, 입력 중인 글자를 지우지 않는다 */
+  /** 실종 위치가 바뀐 경우에만 검색을 끝내고, 그 밖에는 입력 중인 글자를 지우지 않는다 */
   render() {
-    if (this.#app.state.place !== this.#renderedPlace) this.#showPlaceName();
+    if (this.#app.state.place !== this.#renderedPlace) {
+      this.#close();
+      this.#showPlaceName();
+    }
     this.#updateClearButton();
   }
 

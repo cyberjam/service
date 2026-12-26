@@ -14,9 +14,13 @@
 const isLandscapePhone = ({ width, height }) => width >= 560 && height <= 520;
 export const isWide = ({ width, height }) => width >= 820 && height > 520;
 
-/** 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격 */
+/**
+ * 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격.
+ * 휴대폰에서 top 은 칩의 아래쪽 끝(118px)보다 크게 둔다.
+ */
 const COUNTRY_MARGIN = {
   wide: { panel: 24, vertical: 24, right: 40 },
+  landscape: { panel: 12, top: 118, maxTopRatio: 0.32, right: 70, bottom: 16 },
   phone: {
     panel: 18,
     side: 14,
@@ -25,22 +29,29 @@ const COUNTRY_MARGIN = {
     maxBottomRatio: 0.3,
   },
 };
+/** 핀은 가리키는 위치보다 위에 그려지므로 반경 원을 가운데보다 아래에 둔다 */
 const SEARCH_MARGIN = {
   wide: { panel: 24, vertical: 40, right: 60 },
+  landscape: { panel: 12, top: 128, maxTopRatio: 0.34, right: 70, bottom: 6 },
   phone: {
-    panel: 18,
+    panel: 6,
     side: 22,
-    top: 128,
-    maxTopRatio: 0.2,
+    top: 140,
+    maxTopRatio: 0.23,
     maxBottomRatio: 0.56,
   },
 };
-const LANDSCAPE_MARGIN = {
-  panel: 12,
-  top: 118,
-  maxTopRatio: 0.32,
-  right: 70,
-  bottom: 16,
+/** 나뉜 핀이 모두 보이게 핀의 높이와 폭의 절반을 더한다 */
+const PINS_MARGIN = {
+  wide: { panel: 48, vertical: 80, right: 84 },
+  landscape: { panel: 36, top: 184, maxTopRatio: 0.5, right: 94, bottom: 8 },
+  phone: {
+    panel: 8,
+    side: 46,
+    top: 184,
+    maxTopRatio: 0.34,
+    maxBottomRatio: 0.56,
+  },
 };
 
 const widePadding = ({ panelRight }, margin) => ({
@@ -73,7 +84,7 @@ const phonePadding = ({ height, panelTop }, margin) => {
 
 const createPadding = (screen, margin) => {
   if (isLandscapePhone(screen)) {
-    return landscapePadding(screen, LANDSCAPE_MARGIN);
+    return landscapePadding(screen, margin.landscape);
   }
   if (isWide(screen)) return widePadding(screen, margin.wide);
   return phonePadding(screen, margin.phone);
@@ -85,6 +96,9 @@ export const countryPadding = (screen) => createPadding(screen, COUNTRY_MARGIN);
 /** 검색 범위를 맞출 때 Leaflet fitBounds 에 넘기는 여백 */
 export const searchAreaPadding = (screen) =>
   createPadding(screen, SEARCH_MARGIN);
+
+/** 묶인 핀을 눌러 나눌 때의 여백 */
+export const pinsPadding = (screen) => createPadding(screen, PINS_MARGIN);
 
 /**
  * 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다.

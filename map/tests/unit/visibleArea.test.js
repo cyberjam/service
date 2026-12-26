@@ -4,11 +4,16 @@ import { test } from 'node:test';
 import {
   centerOffset,
   countryPadding,
+  pinsPadding,
   searchAreaPadding,
   uncoveredCenter,
 } from '../../site/static/js/map/visibleArea.js';
 
 const CLOSED_SHEET = { sheetWidth: 0, sheetHeight: 0 };
+/** 휴대폰에서 색상, 크기 칩의 아래쪽 끝 */
+const CHIPS_BOTTOM = 118;
+/** 핀이 가리키는 위치에서 사진의 위쪽 끝까지 */
+const PIN_HEIGHT = 60;
 
 /** 현황판 높이가 150px 이고 화면 아래에서 12px 떨어져 있는 휴대폰 */
 const PHONE = {
@@ -39,16 +44,44 @@ test('세로 화면에서는 위쪽 검색창과 아래쪽 현황판을 피한�
     paddingBottomRight: [14, 180],
   });
   assert.deepEqual(searchAreaPadding(PHONE), {
-    paddingTopLeft: [22, 128],
-    paddingBottomRight: [22, 180],
+    paddingTopLeft: [22, 140],
+    paddingBottomRight: [22, 168],
   });
 });
 
 test('낮은 화면에서는 위아래 여백을 화면 높이의 비율로 제한한다', () => {
   const lowPhone = { ...PHONE, height: 400, panelTop: 100 };
   assert.deepEqual(searchAreaPadding(lowPhone), {
-    paddingTopLeft: [22, 80],
+    paddingTopLeft: [22, 400 * 0.23],
     paddingBottomRight: [22, 400 * 0.56],
+  });
+});
+
+test('나뉜 핀은 사진까지 칩과 현황판 사이에 들어오게 한다', () => {
+  const foldedPhone = { ...PHONE, panelTop: 698 };
+  const screens = [PHONE, foldedPhone, LANDSCAPE_PHONE];
+  screens.forEach((screen) => {
+    const {
+      paddingTopLeft: [, top],
+    } = pinsPadding(screen);
+    assert.ok(top - PIN_HEIGHT > CHIPS_BOTTOM, `${screen.height} ${top}`);
+  });
+  const bottomOf = (screen) => pinsPadding(screen).paddingBottomRight[1];
+  assert.equal(bottomOf(PHONE), 170);
+  assert.equal(bottomOf(foldedPhone), 90);
+});
+
+test('화면이 아주 낮아도 나뉜 핀을 놓을 자리를 남긴다', () => {
+  const screens = [
+    { ...PHONE, height: 200, panelTop: 60 },
+    { ...LANDSCAPE_PHONE, height: 200, panelTop: 72 },
+  ];
+  screens.forEach((screen) => {
+    const {
+      paddingTopLeft: [, top],
+      paddingBottomRight: [, bottom],
+    } = pinsPadding(screen);
+    assert.ok(top + bottom < screen.height);
   });
 });
 
@@ -64,7 +97,7 @@ test('넓은 화면과 가로 휴대폰에서는 왼쪽 현황판을 피한다',
 });
 
 test('보이는 영역의 가운데는 검색 범위를 맞춘 자리와 같다', () => {
-  assert.deepEqual(uncoveredCenter(PHONE), [195, 364]);
+  assert.deepEqual(uncoveredCenter(PHONE), [195, 376]);
   assert.deepEqual(uncoveredCenter(DESKTOP), [820, 400]);
 });
 

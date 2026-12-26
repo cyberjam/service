@@ -67,7 +67,8 @@ export class Sheet {
 
   #returnFocusTo = null;
 
-  #wasPlaceInView = false;
+  /** 공고 상세를 열기 직전의 지도. 닫으면 여기로 돌아간다 */
+  #viewBefore = null;
 
   #doubleTapGuard = new DoubleTapGuard();
 
@@ -137,7 +138,7 @@ export class Sheet {
     this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });
     this.#app.shareButton.render();
-    this.#returnToSearchArea();
+    this.#restoreMap();
     this.#restoreFocus();
   }
 
@@ -146,21 +147,20 @@ export class Sheet {
   }
 
   #open() {
-    const { backButton, mapView, replay, state } = this.#app;
+    const { backButton, mapView, replay } = this.#app;
     replay.end();
     this.#releaseSheet ??= backButton.open(() => this.close());
     this.#returnFocusTo ??= document.activeElement;
-    this.#wasPlaceInView =
-      Boolean(state.place) && mapView.contains(state.place);
+    // 공고 상세를 연 채 지도를 옮겨 다른 핀을 누르면, 닫을 때 그 옮긴 지도로 돌아간다
+    if (!this.isOpen || !mapView.isFocused) this.#viewBefore = mapView.view;
     this.#root.classList.add('sheet-open');
     this.#node.hidden = false;
   }
 
-  /** 카드를 보는 동안 지도가 이동해 실종 위치가 보이지 않게 됐으면 검색 범위로 돌아간다 */
-  #returnToSearchArea() {
-    const { mapView, state } = this.#app;
-    if (!this.#wasPlaceInView || !state.place) return;
-    if (!mapView.isUncovered(state.place)) this.#app.flyToSearchArea();
+  /** 사용자가 그사이 지도를 직접 움직였으면 그대로 둔다 */
+  #restoreMap() {
+    const { mapView } = this.#app;
+    if (mapView.isFocused) mapView.showView(this.#viewBefore);
   }
 
   #restoreFocus() {

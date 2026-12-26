@@ -17,12 +17,12 @@ export class Toast {
 
   constructor(node) {
     this.#node = node;
-    document.addEventListener(
-      'click',
-      ({ target }) => {
-        if (this.#hasAction && !target.closest(ACTION_KEEPERS)) this.hide();
-      },
-      { capture: true },
+    const onPress = ({ target }) => {
+      if (this.#hasAction && !target.closest(ACTION_KEEPERS)) this.hide();
+    };
+    // 길게 누르거나 오른쪽 버튼으로 누르면 click 대신 contextmenu 가 온다
+    ['click', 'contextmenu'].forEach((type) =>
+      document.addEventListener(type, onPress, { capture: true }),
     );
   }
 

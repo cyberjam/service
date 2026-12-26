@@ -1,0 +1,101 @@
+/** 지도를 옮기고 확대한다 */
+import { prefersReducedMotion } from '../ui/dom.js';
+import { L } from './leaflet.js';
+
+/** 코드로 옮길 때는 movestart 를 알리지 않아 사용자가 옮긴 것과 구분한다 */
+const SILENT_MOVE = { pan: { noMoveStart: true }, zoom: { noMoveStart: true } };
+
+/**
+ * 지도를 움직이는 요청을 차례로 처리한다.
+ * Leaflet 은 확대하는 움직임이 끝날 때까지 다른 요청을 무시하고, 시작하기 전에 또 요청하면 둘을 섞는다.
+ * 그래서 한 프레임에 받은 요청 중 마지막 것만 넘기고, 넘기기 전에 앞의 움직임을 끝낸다.
+ *
+ * @typedef {object} View
+ * @property {L.LatLng} center
+ * @property {number} zoom
+ */
+export class MapMotion {
+  #map;
+
+  /** 지도가 움직이는 중이면 도착할 View. 도착하면 null */
+  #destination = null;
+
+  #frameRequest = 0;
+
+  constructor(map) {
+    this.#map = map;
+    map.on('moveend', () => {
+      this.#destination = null;
+    });
+    map
+      .getContainer()
+      .addEventListener('pointerdown', () => this.#finishZoom(), {
+        capture: true,
+        passive: true,
+      });
+  }
+
+  /** 지도의 중심과 줌. 움직이는 중이면 도착할 곳이다 */
+  get view() {
+    const current = {
+      center: this.#map.getCenter(),
+      zoom: this.#map.getZoom(),
+    };
+    return this.#destination ?? current;
+  }
+
+  /**
+   * 시스템에서 '동작 줄이기'를 켠 사용자에게는 애니메이션 없이 바로 보여 준다.
+   * @param {View} view
+   * @param {{ animate?: boolean }} [motion]
+   */
+  moveTo(view, { animate = true } = {}) {
+    cancelAnimationFrame(this.#frameRequest);
+    if (!animate || prefersReducedMotion()) {
+      this.#go(view, { animate: false });
+      return;
+    }
+    this.#destination = view;
+    this.#frameRequest = requestAnimationFrame(() =>
+      this.#go(view, { animate: true }),
+    );
+  }
+
+  /** 화면의 한 점이 제자리에 있도록 zoomChange 만큼 확대하거나 축소한다 */
+  zoomAround(point, zoomChange) {
+    const { center, zoom } = this.view;
+    const targetZoom = this.#limitZoom(zoom + zoomChange);
+    if (targetZoom === zoom) return;
+    const map = this.#map;
+    const distance = L.point(point).subtract(map.getSize().divideBy(2));
+    const shift = distance.multiplyBy(1 - map.getZoomScale(zoom, targetZoom));
+    const newCenter = map.project(center, zoom).add(shift);
+    this.moveTo({ center: map.unproject(newCenter, zoom), zoom: targetZoom });
+  }
+
+  #limitZoom(zoom) {
+    return Math.min(
+      this.#map.getMaxZoom(),
+      Math.max(this.#map.getMinZoom(), zoom),
+    );
+  }
+
+  #go(view, { animate }) {
+    this.#skipZoomAnimation();
+    this.#destination = view;
+    this.#map.setView(view.center, view.zoom, { animate, ...SILENT_MOVE });
+  }
+
+  /** 확대되는 도중에 지도를 만져도 바로 끌거나 두 손가락으로 확대할 수 있게 한다 */
+  #finishZoom() {
+    this.#skipZoomAnimation();
+    if (this.view.zoom === this.#map.getZoom()) return;
+    cancelAnimationFrame(this.#frameRequest);
+    this.#go(this.view, { animate: false });
+  }
+
+  #skipZoomAnimation() {
+    // eslint-disable-next-line no-underscore-dangle -- 같은 일을 하는 공개 API 가 없다
+    this.#map._onZoomTransitionEnd();
+  }
+}

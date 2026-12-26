@@ -3,6 +3,10 @@
 const STEP_MS = 40;
 /** 짧은 스와이프도 여러 점을 지나야 브라우저가 속도를 계산한다 */
 const MIN_STEPS = 5;
+/** 길게 누르기로 인식하는 0.6초보다 길게 누른다 */
+const HOLD_MS = 700;
+/** 앞의 누르기에 빠르게 이어진 탭으로 보지 않게 그만큼 쉬었다가 누른다(longPress.js) */
+const REST_MS = 350;
 
 const between = ([fromX, fromY], [toX, toY], ratio) => [
   fromX + (toX - fromX) * ratio,
@@ -63,3 +67,13 @@ export const spread = (page, { center: [x, y], gaps, durationMs }) => {
 /** 한 손가락으로 끈다. from 과 to 는 [x, y] */
 export const drag = (page, { from, to, durationMs = 200 }) =>
   moveFingers(page, { from: [from], to: [to], durationMs });
+
+/** 한 손가락으로 길게 누른다. to 를 주면 누른 채 그곳으로 끌고 가서 뗀다 */
+export const longPress = async (page, { from, to = from }) => {
+  const session = await page.context().newCDPSession(page);
+  await page.waitForTimeout(REST_MS);
+  await sendTouch(session, 'touchStart', [from]);
+  await page.waitForTimeout(HOLD_MS);
+  await sendTouch(session, 'touchMove', [to]);
+  await sendTouch(session, 'touchEnd', []);
+};

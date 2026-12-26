@@ -8,6 +8,7 @@ import { VERDICT } from './domain/verdict.js';
 import { LostMarker } from './map/lostMarker.js';
 import { MapView } from './map/mapView.js';
 import { PinLayer } from './map/pinLayer.js';
+import { ZoomSteps } from './map/zoomSteps.js';
 import { EVENTS } from './state/metrics.js';
 import { fromShareHash, toShareHash } from './state/shareLink.js';
 import {
@@ -96,10 +97,10 @@ export class App {
 
   // ── 실종 조건 ──────────────────────────────────────────
 
-  setPlace(place, { fly = true } = {}) {
+  setPlace(place) {
     this.#returnToOverview();
     this.#store.update(selectPlace(this.catalog, this.state, place));
-    if (fly) this.flyToSearchArea();
+    this.flyToSearchArea();
     this.metrics.track(EVENTS.PLACE_SET);
   }
 
@@ -171,21 +172,19 @@ export class App {
     });
   }
 
+  /** 핀을 눌러 연 카드는 그 공고만 보여 준다. 다른 공고로 이어가면 보던 곳에서 지도가 멀어진다 */
   openNotice(notice) {
-    const isReviewTarget =
-      this.state.place &&
-      this.finder.isInside(notice) &&
-      !this.finder.verdictOf(notice);
-    if (!isReviewTarget) {
-      this.sheet.openReview([notice], '');
-      return;
-    }
-    const others = this.finder.unanswered().filter((other) => other !== notice);
-    // 누른 공고가 맨 앞이라 순서의 이름을 적으면 맞지 않는다
-    this.sheet.openReview([notice, ...others], '', { endsWithGuide: true });
+    this.sheet.openReview([notice], '');
   }
 
+  /** 묶인 핀은 확대해서 나누고, 더 확대할 수 없으면 목록으로 연다 */
   openCluster(notices) {
+    if (this.mapView.canSplit(notices)) {
+      this.closeSheet();
+      this.zoomSteps.add();
+      this.mapView.zoomToSplit(notices);
+      return;
+    }
     const sorted = [...notices].sort(
       (a, b) =>
         this.finder.similarityOf(b) - this.finder.similarityOf(a) ||
@@ -212,7 +211,7 @@ export class App {
 
   /** 반경을 넓히고 바로 공고 확인으로 이어간다 */
   expandRadius(radiusKm) {
-    this.#store.update(selectRadius(radiusKm));
+    this.setRadius(radiusKm);
     this.openNearby();
   }
 
@@ -284,6 +283,7 @@ export class App {
     this.sheet = new Sheet(this, sheetNode);
     // 돌아온 주소에는 화면을 열 때의 실종 조건이 담겨 있다
     this.backButton = new BackButton(() => this.#writeAddress());
+    this.zoomSteps = new ZoomSteps(this);
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
     this.zoomButtons = new ZoomButtons(this);
@@ -296,7 +296,7 @@ export class App {
       if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
     });
     this.mapView.onDragStart(() => this.statusPanel.fold());
-    this.mapView.onLongPress((point) => this.#placeByLongPress(point));
+    this.mapView.onLongPress((point) => this.#onLongPress(point));
   }
 
   #connectWindow() {
@@ -344,14 +344,16 @@ export class App {
     if (this.state.radiusKm !== radiusKm) this.flyToSearchArea();
   }
 
-  #fitMap(options = { animate: true }) {
+  /** @param {{ animate: boolean }} [motion] */
+  #fitMap(motion) {
+    this.zoomSteps.clear();
     const { place, radiusKm } = this.state;
     if (!place) {
-      this.mapView.showCountry();
+      this.mapView.showCountry(motion);
       return;
     }
     const extraPoints = this.#ownDistrictNotices(place);
-    this.mapView.showSearchArea({ place, radiusKm, extraPoints }, options);
+    this.mapView.showSearchArea({ place, radiusKm, extraPoints }, motion);
   }
 
   /** 시·군·구로 검색하면 반경 밖이라도 해당 시·군·구 공고가 모두 보이게 한다 */
@@ -413,13 +415,23 @@ export class App {
     }
   }
 
-  #placeByLongPress(point) {
-    const previous = this.state;
-    this.setPlace(this.catalog.regionIndex.placeAt(point), { fly: false });
-    this.mapView.runAfterRelease(() => {
-      this.flyToSearchArea();
-      this.#toastWithUndo('실종 위치를 변경했어요', previous);
+  /** 이미 지정한 실종 위치는 실수로 바꾸지 않게 먼저 확인한다 */
+  #onLongPress(point) {
+    if (this.sheet.isOpen) return;
+    if (!this.state.place) {
+      this.#setPlaceAt(point, '실종 위치를 지정했어요');
+      return;
+    }
+    this.toast('실종 위치를 여기로 변경할까요?', {
+      label: '변경',
+      onSelect: () => this.#setPlaceAt(point, '실종 위치를 변경했어요'),
     });
+  }
+
+  #setPlaceAt(point, message) {
+    const previous = this.state;
+    this.setPlace(this.catalog.regionIndex.placeAt(point));
+    this.#toastWithUndo(message, previous);
   }
 
   /** 되돌리면 실종 조건만 이전으로 바꾸고 공고별 응답은 유지한다 */

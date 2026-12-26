@@ -58,7 +58,8 @@ export class Pin {
       riseOnHover: true,
       autoPanOnFocus: false,
     }).addTo(map);
-    this.#marker.on('click', onSelect);
+    // 핀 위에서는 길게 눌러도 탭과 같다
+    this.#marker.on('click contextmenu', onSelect);
     this.#marker.on('keypress', ({ originalEvent }) => {
       if (!isActivationKey(originalEvent)) return;
       originalEvent.preventDefault();

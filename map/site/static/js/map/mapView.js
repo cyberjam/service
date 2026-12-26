@@ -1,16 +1,19 @@
 /** 지도 화면. 보이는 범위를 맞추고, 사용자가 지도를 조작하면 알린다 */
 import { METERS_PER_KM } from '../domain/geo.js';
-import { prefersReducedMotion } from '../ui/dom.js';
 import { watchPageZoom } from '../ui/pageZoom.js';
 import { BaseMapLayer, MAX_ZOOM } from './baseMapLayer.js';
 import { DoubleTap } from './doubleTap.js';
 import { L } from './leaflet.js';
+import { listenToLongPress } from './longPress.js';
+import { MapMotion } from './mapMotion.js';
 import { onMapThemeChange, readMapTheme } from './mapTheme.js';
-import { clusterNotices } from './noticeClusters.js';
+import { MapTouches } from './mapTouches.js';
+import { findSplitZoom, ZOOM_SNAP } from './noticeClusters.js';
 import { PlaceNameLayer } from './placeNameLayer.js';
 import {
   centerOffset,
   countryPadding,
+  pinsPadding,
   searchAreaPadding,
   uncoveredCenter,
 } from './visibleArea.js';
@@ -20,7 +23,7 @@ const MAP_OPTIONS = {
   attributionControl: false,
   minZoom: 5.5,
   maxZoom: MAX_ZOOM,
-  zoomSnap: 0.5,
+  zoomSnap: ZOOM_SNAP,
   /** 기본값(4)이면 묶음 핀을 눌러 그보다 많이 확대할 때 움직임 없이 화면이 바로 바뀐다 */
   zoomAnimationThreshold: MAX_ZOOM,
   wheelPxPerZoomLevel: 90,
@@ -35,8 +38,8 @@ const MAP_OPTIONS = {
     [42.5, 139],
   ],
   maxBoundsViscosity: 0.7,
-  /** 길게 누르기. 기본값은 iOS Safari 에서만 인식한다 */
-  tapHold: true,
+  /** 길게 누르기는 손을 뗄 때 판단한다(longPress.js) */
+  tapHold: false,
 };
 
 /** 남서쪽과 북동쪽 모서리의 [위도, 경도] */
@@ -50,22 +53,11 @@ const SEARCH_AREA_MAX_ZOOM = 14;
 
 /** 버튼을 한 번 누르거나 지도를 더블 탭할 때 바뀌는 줌 */
 const ZOOM_STEP = 1;
-const limitZoom = (zoom) =>
-  Math.min(MAP_OPTIONS.maxZoom, Math.max(MAP_OPTIONS.minZoom, zoom));
-
-/** 겹친 핀을 눌렀을 때 최소한 이만큼은 확대한다 */
-const MIN_PINS_ZOOM_STEP = 1.5;
-/** 나뉜 핀이 현황판에 가리지 않게 두는 여백 [가로, 세로] */
-const PINS_PADDING = [90, 260];
 
 /** 지도가 이보다 낮으면 여백을 빼고 남는 자리가 없어 범위를 제대로 맞출 수 없다 */
 const MIN_FIT_HEIGHT = 300;
 
-const TOUCH_EVENTS = ['touchstart', 'touchend', 'touchcancel'];
 const MOVE_START_EVENTS = ['pointerdown', 'wheel'];
-
-/** 시스템에서 '동작 줄이기'를 켠 사용자에게는 애니메이션 없이 바로 보여 준다 */
-const motionOptions = () => ({ animate: !prefersReducedMotion() });
 
 export class MapView {
   #panel;
@@ -74,19 +66,14 @@ export class MapView {
 
   #placeNames;
 
-  /** 요청했지만 아직 시작하지 않은 확대 { point, zoom }. Leaflet 은 다음 프레임에 시작한다 */
-  #pendingZoom = null;
+  #motion;
 
-  /** 지도에 닿은 손가락 수 */
-  #touchCount = 0;
-
-  /** 손가락을 모두 떼면 할 일 */
-  #releaseActions = [];
+  #touches;
 
   /** 창이 너무 작을 때 맞춘 범위를 다시 맞추는 함수 */
   #pendingFit = null;
 
-  /** 공고 상세가 열려 있는 동안 가리지 않게 유지할 위치 */
+  /** 공고 상세가 열려 있는 동안 가리지 않게 유지할 위치. 그 뒤에 지도를 옮기면 null */
   #focus = null;
 
   /**
@@ -100,20 +87,30 @@ export class MapView {
     this.#panel = panel;
     this.#sheet = sheet;
     this.leaflet = L.map(container, MAP_OPTIONS);
+    this.#motion = new MapMotion(this.leaflet);
+    this.#touches = new MapTouches(container);
     this.#addLayers(baseMap);
-    this.#trackTouches();
+    listenToLongPress(container);
     this.#zoomOnDoubleTap();
-    this.#touchWhileZooming();
-    this.#pinchBesideMap();
     this.#pinchZoomedPage();
-    this.onZoomStart(() => {
-      this.#pendingZoom = null;
+    this.leaflet.on('movestart', () => {
+      this.#focus = null;
     });
     this.leaflet.on('resize', () => this.#onResize());
   }
 
   get zoom() {
     return this.leaflet.getZoom();
+  }
+
+  /** 지도의 중심과 줌. 움직이는 중이면 도착할 곳이다 */
+  get view() {
+    return this.#motion.view;
+  }
+
+  /** focusOn 으로 맞춘 그대로인지. 사용자가 그사이 지도를 움직였으면 false */
+  get isFocused() {
+    return this.#focus !== null;
   }
 
   /**
@@ -124,41 +121,53 @@ export class MapView {
     return this.leaflet.getBounds().pad(padRatio).contains(point);
   }
 
-  /** 검색창이나 상세 화면에 가리지 않고 보이는 위치인지 */
-  isUncovered(point) {
-    const { x, y } = this.leaflet.latLngToContainerPoint(point);
-    const topmost = document.elementFromPoint(x, y);
-    return this.leaflet.getContainer().contains(topmost);
-  }
-
   // ── 보이는 범위 ────────────────────────────────────────────
 
+  /** @param {View} view  저장해 둔 view */
+  showView(view, motion) {
+    this.#focus = null;
+    this.#motion.moveTo(view, motion);
+  }
+
   /** 한국 전체가 보이게 맞춘다 */
-  showCountry() {
+  showCountry(motion) {
     this.#refitWhenLarger(() => this.showCountry());
-    this.#finishZoomAnimation();
-    this.leaflet.fitBounds(COUNTRY_BOUNDS, {
-      ...countryPadding(this.#screen),
-      ...motionOptions(),
-    });
+    const bounds = L.latLngBounds(COUNTRY_BOUNDS);
+    const padding = countryPadding(this.#screen);
+    this.showView(this.#viewFitting(bounds, padding), motion);
   }
 
   /**
    * 검색 반경과 extraPoints 가 모두 보이게 맞춘다.
    * @param {{ place: Place, radiusKm: number, extraPoints?: {lng, lat}[] }} area
+   * @param {{ animate: boolean }} [motion]
    */
-  showSearchArea(area, { animate = true } = {}) {
+  showSearchArea(area, motion) {
     this.#refitWhenLarger(() => this.showSearchArea(area));
     const { place, radiusKm, extraPoints = [] } = area;
     const diameter = 2 * radiusKm * METERS_PER_KM;
     const bounds = L.latLng(place).toBounds(diameter);
     extraPoints.forEach((point) => bounds.extend(point));
-    this.#finishZoomAnimation();
-    this.leaflet.fitBounds(bounds, {
-      ...searchAreaPadding(this.#screen),
-      maxZoom: SEARCH_AREA_MAX_ZOOM,
-      animate: animate && !prefersReducedMotion(),
-    });
+    const padding = searchAreaPadding(this.#screen);
+    const limits = { maxZoom: SEARCH_AREA_MAX_ZOOM };
+    this.showView(this.#viewFitting(bounds, padding, limits), motion);
+  }
+
+  /** 한 핀에 묶인 공고를 확대해서 나눌 수 있는지 */
+  canSplit(notices) {
+    return this.#findSplitZoom(notices) !== null;
+  }
+
+  /** 한 핀에 묶인 공고가 여러 핀으로 나뉘어 모두 보이게 확대한다 */
+  zoomToSplit(notices) {
+    const bounds = L.latLngBounds(notices);
+    const padding = pinsPadding(this.#screen);
+    const limits = { minZoom: this.#findSplitZoom(notices) };
+    this.showView(this.#viewFitting(bounds, padding, limits));
+  }
+
+  #findSplitZoom(notices) {
+    return findSplitZoom(notices, { zoom: this.zoom, maxZoom: MAX_ZOOM });
   }
 
   /**
@@ -169,33 +178,41 @@ export class MapView {
    * @param {number} [options.minZoom]  지금 줌이 이보다 낮을 때만 확대한다
    */
   focusOn(point, { zoom, minZoom = 0 }) {
-    this.#focus = { point, options: { zoom, minZoom } };
-    this.#finishZoomAnimation();
-    const targetZoom = zoom ?? Math.max(this.zoom, minZoom);
+    const targetZoom = zoom ?? Math.max(this.view.zoom, minZoom);
     const center = this.leaflet
       .project(point, targetZoom)
       .add(centerOffset(this.#screen));
-    this.leaflet.setView(
-      this.leaflet.unproject(center, targetZoom),
-      targetZoom,
-      motionOptions(),
-    );
+    this.showView(this.#viewAt(center, targetZoom));
+    this.#focus = { point, options: { zoom, minZoom } };
   }
 
-  /** 겹친 핀이 나뉘게 확대한다. 최대로 확대해도 나뉘지 않으면 그대로 두고 false 를 돌려준다 */
-  zoomToFit(notices) {
-    const isSeparable = clusterNotices(notices, MAX_ZOOM).length > 1;
-    if (!isSeparable) return false;
-    this.#finishZoomAnimation();
-    const bounds = L.latLngBounds(notices);
+  /**
+   * 여백을 뺀 자리에 bounds 가 들어오는 중심과 줌.
+   * @param {L.LatLngBounds} bounds
+   * @param {object} padding  visibleArea.js 가 계산한 여백
+   * @param {{ minZoom?: number, maxZoom?: number }} [limits]
+   * @returns {View}
+   */
+  #viewFitting(bounds, padding, { minZoom = 0, maxZoom = MAX_ZOOM } = {}) {
+    const topLeft = L.point(padding.paddingTopLeft);
+    const bottomRight = L.point(padding.paddingBottomRight);
     const fittingZoom = this.leaflet.getBoundsZoom(
       bounds,
       false,
-      L.point(PINS_PADDING),
+      topLeft.add(bottomRight),
     );
-    const zoom = Math.max(this.zoom + MIN_PINS_ZOOM_STEP, fittingZoom);
-    this.leaflet.setView(bounds.getCenter(), zoom, motionOptions());
-    return true;
+    const zoom = Math.max(minZoom, Math.min(maxZoom, fittingZoom));
+    const corners = [bounds.getSouthWest(), bounds.getNorthEast()];
+    const center = L.bounds(
+      corners.map((corner) => this.leaflet.project(corner, zoom)),
+    ).getCenter();
+    const offset = bottomRight.subtract(topLeft).divideBy(2);
+    return this.#viewAt(center.add(offset), zoom);
+  }
+
+  /** @param {L.Point} center  zoom 에서의 픽셀 좌표 */
+  #viewAt(center, zoom) {
+    return { center: this.leaflet.unproject(center, zoom), zoom };
   }
 
   zoomIn() {
@@ -206,25 +223,9 @@ export class MapView {
     this.#zoomAround(uncoveredCenter(this.#screen), -ZOOM_STEP);
   }
 
-  /** 화면의 한 점이 제자리에 있도록 zoomChange 만큼 확대하거나 축소한다 */
   #zoomAround(point, zoomChange) {
-    this.#finishZoomAnimation();
-    const zoom = limitZoom(this.zoom + zoomChange);
-    if (zoom === this.zoom) return;
-    this.#pendingZoom = { point: L.point(point), zoom };
-    this.leaflet.setZoomAround(L.point(point), zoom, motionOptions());
-  }
-
-  /**
-   * 요청한 확대를 바로 끝낸다. Leaflet 은 확대하는 움직임이 끝날 때까지 지도를 옮기거나 확대하는 요청을
-   * 무시하고, 시작하기 전에 또 요청하면 앞의 요청을 버린다. 그래서 지도를 움직이기 전에 부른다.
-   */
-  #finishZoomAnimation() {
-    // eslint-disable-next-line no-underscore-dangle -- 같은 일을 하는 공개 API 가 없다
-    this.leaflet._onZoomTransitionEnd();
-    if (!this.#pendingZoom) return;
-    const { point, zoom } = this.#pendingZoom;
-    this.leaflet.setZoomAround(point, zoom, { animate: false });
+    this.#focus = null;
+    this.#motion.zoomAround(point, zoomChange);
   }
 
   // ── 지명 ───────────────────────────────────────────────────
@@ -250,6 +251,10 @@ export class MapView {
     this.leaflet.on('zoomstart', () => listener());
   }
 
+  onZoomEnd(listener) {
+    this.leaflet.on('zoomend', () => listener());
+  }
+
   /** 핀이 아닌 곳을 눌렀을 때 */
   onBackgroundTap(listener) {
     this.leaflet.on('click', () => listener());
@@ -267,12 +272,12 @@ export class MapView {
   onDragStart(listener) {
     this.leaflet.on('dragstart', () => listener());
     this.leaflet.on('zoomstart', () => {
-      if (this.#touchCount > 1) listener();
+      if (this.#touches.count > 1) listener();
     });
   }
 
   /**
-   * 길게 누르거나 오른쪽 버튼으로 눌렀을 때.
+   * 핀이 아닌 곳을 길게 누르거나 오른쪽 버튼으로 눌렀을 때
    * @param {(point: {lng, lat}) => void} listener
    */
   onLongPress(listener) {
@@ -281,19 +286,9 @@ export class MapView {
     );
   }
 
-  /**
-   * 지도에서 손가락을 모두 뗀 뒤에 실행한다. 손가락이 닿은 핀을 지우면 손을 뗀 것이 Leaflet 에
-   * 전달되지 않아 확대나 이동이 멈추고, 지도를 움직이면 다음 길게 누르기가 인식되지 않는다.
-   */
+  /** 지도에서 손가락을 모두 뗀 뒤에 실행한다 */
   runAfterRelease(action) {
-    if (this.#touchCount === 0) action();
-    else this.#releaseActions.push(action);
-  }
-
-  #runReleaseActions() {
-    const actions = this.#releaseActions;
-    this.#releaseActions = [];
-    actions.forEach((action) => this.runAfterRelease(action));
+    this.#touches.runAfterRelease(action);
   }
 
   #zoomOnDoubleTap() {
@@ -309,16 +304,6 @@ export class MapView {
     });
   }
 
-  /** 확대되는 도중에 지도를 만져도 바로 끌거나 두 손가락으로 확대할 수 있게 한다 */
-  #touchWhileZooming() {
-    const container = this.leaflet.getContainer();
-    container.addEventListener(
-      'pointerdown',
-      () => this.#finishZoomAnimation(),
-      { capture: true, passive: true },
-    );
-  }
-
   /** 사진을 확대한 채 카드를 닫으면 화면 전체가 확대되어 있다. 지도에서도 오므려 되돌릴 수 있게 한다 */
   #pinchZoomedPage() {
     const { touchZoom } = this.leaflet;
@@ -326,44 +311,6 @@ export class MapView {
       if (isZoomed) touchZoom.disable();
       else touchZoom.enable();
     });
-  }
-
-  /**
-   * 한 손가락은 지도에, 다른 손가락은 현황판이나 검색창에 닿아도 두 손가락 확대로 처리한다.
-   * 그대로 두면 확대되지 않고, 지도에 닿은 손가락이 길게 누르기로 인식되어 실종 위치가 바뀐다.
-   */
-  #pinchBesideMap() {
-    window.addEventListener(
-      'touchstart',
-      (event) => {
-        const { touches } = event;
-        const isPinch = touches.length === 2 && this.#countOnMap(touches) > 0;
-        if (!isPinch || this.#isOnMap(event)) return;
-        this.leaflet
-          .getContainer()
-          .dispatchEvent(Object.assign(new Event('touchstart'), { touches }));
-      },
-      { passive: true },
-    );
-  }
-
-  #trackTouches() {
-    const onTouch = ({ touches }) => {
-      this.#touchCount = this.#countOnMap(touches);
-      // Leaflet 이 touchend 를 처리한 뒤에 실행한다
-      if (this.#touchCount === 0) setTimeout(() => this.#runReleaseActions());
-    };
-    TOUCH_EVENTS.forEach((type) =>
-      window.addEventListener(type, onTouch, { capture: true, passive: true }),
-    );
-  }
-
-  #countOnMap(touches) {
-    return [...touches].filter((touch) => this.#isOnMap(touch)).length;
-  }
-
-  #isOnMap({ target }) {
-    return this.leaflet.getContainer().contains(target);
   }
 
   // ── 레이어와 화면 크기 ─────────────────────────────────────

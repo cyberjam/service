@@ -88,10 +88,11 @@ test('되돌리기 알림은 다른 버튼을 누르면 사라진다', async ({ 
   await expect(map.toast).toBeHidden();
 });
 
-test('지도를 길게 눌러 실종 위치를 지정할 수 있다', async ({ map, page }) => {
-  const { width, height } = page.viewportSize();
-  // 데스크톱의 오른쪽 클릭과 휴대폰의 길게 누르기는 같은 contextmenu 이벤트로 처리된다
-  await page.mouse.click(width / 2, height / 3, { button: 'right' });
+test('지도를 오른쪽 클릭해 실종 위치를 지정할 수 있다', async ({
+  map,
+  page,
+}) => {
+  await page.mouse.click(60, 400, { button: 'right' });
   await expect(map.title).toHaveText(/근처 반경 \d+km$/);
-  await expect(map.toast).toContainText('실종 위치를 변경했어요');
+  await expect(map.toast).toContainText('실종 위치를 지정했어요');
 });

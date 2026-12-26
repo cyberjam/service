@@ -151,18 +151,13 @@ export class PinLayer {
       });
   }
 
-  /** 묶인 핀은 확대해서 나누고, 더 확대할 수 없으면 목록으로 연다 */
   #open(representative) {
     this.#app.replay.end();
     // 재생이 끝나면 같은 핀에 공고가 더 모이거나 핀이 없어질 수 있어 다시 찾는다
     const pin = this.#pins.get(representative.id);
     const notices = pin ? pin.cluster.notices : [representative];
-    if (notices.length === 1) {
-      this.#app.openNotice(representative);
-      return;
-    }
-    const isZooming = this.#app.mapView.zoomToFit(notices);
-    if (!isZooming) this.#app.openCluster(notices);
+    if (notices.length === 1) this.#app.openNotice(representative);
+    else this.#app.openCluster(notices);
   }
 
   #fadeOutSelection() {
