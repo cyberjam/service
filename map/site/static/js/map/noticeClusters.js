@@ -20,6 +20,9 @@ const cellKeyOf = ({ x, y }) => {
   return column * COLUMN_STRIDE + row;
 };
 
+/** 묶인 핀을 누르면 적어도 이만큼은 확대한다. 더 조금 확대하면 무엇이 달라졌는지 알아보기 어렵다 */
+const SPLIT_ZOOM_STEP = 0.5;
+
 const squaredDistance = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 
 /**
@@ -83,4 +86,32 @@ export const clusterNotices = (notices, zoom) => {
     grid.add(cluster);
   });
   return clusters;
+};
+
+/**
+ * 검색 범위 안과 밖의 공고는 가까워도 따로 묶는다.
+ * 그래야 범위 안의 핀에 적힌 수를 더하면 현황판의 공고 수와 같다.
+ * @param {ProtectedNotice[]} notices  대표가 될 우선순위 순서
+ * @param {{ zoom: number, isInside: (notice: ProtectedNotice) => boolean }} options
+ * @returns {NoticeCluster[]}
+ */
+export const clusterBySearchArea = (notices, { zoom, isInside }) => {
+  const inside = notices.filter(isInside);
+  const outside = notices.filter((notice) => !isInside(notice));
+  return [inside, outside].flatMap((group) => clusterNotices(group, zoom));
+};
+
+/**
+ * 한 핀에 묶인 공고가 둘 이상으로 나뉘는 가장 낮은 줌.
+ * @param {ProtectedNotice[]} notices
+ * @param {{ zoom: number, maxZoom: number }} range  지금 줌과 확대할 수 있는 한계
+ * @returns {number|null}  한계까지 확대해도 나뉘지 않으면 null
+ */
+export const findSplitZoom = (notices, { zoom, maxZoom }) => {
+  const stepCount = Math.floor((maxZoom - zoom) / SPLIT_ZOOM_STEP);
+  const splitZoom = Array.from(
+    { length: stepCount },
+    (_, index) => zoom + (index + 1) * SPLIT_ZOOM_STEP,
+  ).find((candidate) => clusterNotices(notices, candidate).length > 1);
+  return splitZoom ?? null;
 };

@@ -14,19 +14,34 @@ export class ReviewSession {
 
   #verdictOf;
 
-  #index = 0;
+  #isRejectedList;
+
+  #index;
+
+  /** 목록을 끝까지 본 뒤, 답하지 않은 공고로 돌아왔는지 */
+  #isRevisiting = false;
 
   #answers = [];
 
   /**
    * @param {Notice[]} notices
-   * @param {string} title  '거리순', '문의 후보'
-   * @param {(notice: Notice) => string|undefined} verdictOf  현재 응답을 조회하는 함수
+   * @param {object} options
+   * @param {string} options.title  '거리순', '우리 아이 후보'
+   * @param {(notice: Notice) => string|undefined} options.verdictOf  현재 응답을 조회하는 함수
+   * @param {number} [options.startIndex]  처음 볼 공고의 순번
+   * @param {number} [options.newCount]  맨 앞에 모아 둔 신규 공고의 수
+   * @param {boolean} [options.isRejectedList]  제외한 공고의 목록인지. 제외한 공고도 건너뛰지 않는다
    */
-  constructor(notices, title, verdictOf) {
+  constructor(
+    notices,
+    { title, verdictOf, startIndex = 0, newCount = 0, isRejectedList = false },
+  ) {
     this.#notices = notices;
     this.#verdictOf = verdictOf;
+    this.#isRejectedList = isRejectedList;
+    this.#index = startIndex;
     this.title = title;
+    this.newCount = newCount;
   }
 
   get index() {
@@ -37,14 +52,23 @@ export class ReviewSession {
     return this.#notices.length;
   }
 
+  get unansweredCount() {
+    return this.#notices.filter((notice) => !this.#verdictOf(notice)).length;
+  }
+
   get current() {
     return this.#notices[this.#index];
   }
 
-  /** 응답하지 않고 넘겼을 때 보게 될 공고. 없으면 null */
+  /** advance() 로 이동할 공고. 더 볼 공고가 없으면 null */
   get upcoming() {
-    const index = this.step(DIRECTION.NEXT);
+    const index = this.#nextIndex;
     return index === null ? null : this.#notices[index];
+  }
+
+  /** 맨 앞의 신규 공고를 보고 있는지. 카드를 열면 신규가 아니게 되므로 목록을 열 때의 수로 판단한다 */
+  get isShowingNew() {
+    return this.#index < this.newCount;
   }
 
   get canUndo() {
@@ -62,16 +86,13 @@ export class ReviewSession {
         isCurrent: start + offset === this.#index,
         verdict: this.#verdictOf(notice),
       }))
-      .filter(
-        ({ isCurrent, verdict }) => isCurrent || verdict !== VERDICT.REJECTED,
-      );
+      .filter(({ isCurrent, notice }) => isCurrent || !this.#isSkipped(notice));
   }
 
   /** 응답 없이 넘길 때 보여 줄 순번. 제외한 공고는 건너뛰고, 더 없으면 null */
   step(direction) {
     const isReachable = (notice, index) =>
-      Math.sign(index - this.#index) === direction &&
-      this.#verdictOf(notice) !== VERDICT.REJECTED;
+      Math.sign(index - this.#index) === direction && !this.#isSkipped(notice);
     return indexOrNull(
       direction === DIRECTION.NEXT
         ? this.#notices.findIndex(isReachable)
@@ -100,15 +121,32 @@ export class ReviewSession {
    * 더 볼 공고가 없으면 이동하지 않고 false
    */
   advance() {
-    const nextIndex = this.step(DIRECTION.NEXT) ?? this.#firstUnanswered();
+    const nextIndex = this.#nextIndex;
     if (nextIndex === null) return false;
+    this.#isRevisiting ||= nextIndex < this.#index;
     this.moveTo(nextIndex);
     return true;
   }
 
-  #firstUnanswered() {
-    return indexOrNull(
-      this.#notices.findIndex((notice) => !this.#verdictOf(notice)),
+  /** 답하지 않은 공고로 돌아온 뒤에는 이미 답한 공고를 다시 보여 주지 않는다 */
+  get #nextIndex() {
+    const next = this.#isRevisiting ? null : this.step(DIRECTION.NEXT);
+    return next ?? this.#nextUnanswered();
+  }
+
+  /** 제외한 공고는 다시 보여 주지 않는다 */
+  #isSkipped(notice) {
+    return (
+      !this.#isRejectedList && this.#verdictOf(notice) === VERDICT.REJECTED
     );
+  }
+
+  /** 답하지 않은 다른 공고의 순번. 현재 공고의 뒤에 없으면 맨 앞에서부터 찾는다 */
+  #nextUnanswered() {
+    const indexes = [...this.#notices.keys()].filter(
+      (index) =>
+        index !== this.#index && !this.#verdictOf(this.#notices[index]),
+    );
+    return indexes.find((index) => index > this.#index) ?? indexes[0] ?? null;
   }
 }

@@ -1,4 +1,4 @@
-/** 공고 사진을 보여 주는 원형 요소. 핀, 썸네일, 문의 후보 버튼이 함께 쓴다 */
+/** 공고 사진을 보여 주는 원형 요소. 핀, 썸네일, 우리 아이 후보 버튼이 함께 쓴다 */
 import { element, setChildren } from './dom.js';
 import { icon } from './icons.js';
 
@@ -47,9 +47,12 @@ const showPhotoWhenLoaded = async (face, url, retryCount = 0) => {
   }
 };
 
+/** 사진 대신 발바닥 아이콘을 보여 준다 */
+export const createBlankFace = () => element('div', 'face', icon('paw'));
+
 /** 가림 처리했거나 사진이 없는 공고는 발바닥 아이콘만 보여 준다 */
 export const createNoticeFace = (notice) => {
-  const face = element('div', 'face', icon('paw'));
+  const face = createBlankFace();
   if (!notice.isPhotoHidden) showPhotoWhenLoaded(face, notice.faceUrl);
   return face;
 };

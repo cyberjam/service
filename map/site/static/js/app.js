@@ -8,12 +8,13 @@ import { VERDICT } from './domain/verdict.js';
 import { LostMarker } from './map/lostMarker.js';
 import { MapView } from './map/mapView.js';
 import { PinLayer } from './map/pinLayer.js';
+import { ZoomSteps } from './map/zoomSteps.js';
 import { EVENTS } from './state/metrics.js';
-import { fromShareHash, toShareHash } from './state/shareLink.js';
 import {
   acknowledgeNotice,
-  applySharedSearch,
+  answerNotice,
   clearFilters,
+  clearPlace,
   clearRejected,
   recordVerdict,
   resumeVisit,
@@ -23,9 +24,12 @@ import {
   selectSpecies,
 } from './state/transitions.js';
 import { AboutDialog } from './ui/aboutDialog.js';
+import { AddressBar } from './ui/addressBar.js';
 import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
+import { DoubleTapGuard } from './ui/doubleTapGuard.js';
 import { FilterChips } from './ui/filterChips.js';
+import { MARKED_TEXT } from './ui/markedText.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -46,14 +50,22 @@ export class App {
 
   #updateChecker;
 
-  #toast = new Toast(byId('toast'));
+  #addressBar;
+
+  doubleTapGuard = new DoubleTapGuard();
+
+  #toast = new Toast(byId('toast'), this.doubleTapGuard);
 
   #renderedDay = today();
+
+  /** 다시 방문했는데 그사이 신규 공고가 없었던 실종 위치. 해당하지 않으면 null */
+  #placeWithoutNews = null;
 
   /** @param {{ store, catalog, buildInfo, metrics, baseMap }} dependencies */
   constructor({ store, catalog, buildInfo, metrics, baseMap }) {
     this.#store = store;
     this.#updateChecker = new UpdateChecker(buildInfo.buildId);
+    this.#addressBar = new AddressBar(this, store);
     this.catalog = catalog;
     this.buildInfo = buildInfo;
     this.metrics = metrics;
@@ -65,17 +77,26 @@ export class App {
     return this.#store.state;
   }
 
+  /** 응답이 이 기기에 저장되고 있는지 */
+  get isSaved() {
+    return this.#store.isSaved;
+  }
+
   get hasUpdate() {
     return this.#updateChecker.hasUpdate;
   }
 
+  /** 지난 방문 이후 이 위치에 신규 공고가 없는지 */
+  get hasNoNews() {
+    return (
+      this.state.place !== null && this.state.place === this.#placeWithoutNews
+    );
+  }
+
   start() {
     this.metrics.trackVisit();
-    if (this.state.place) {
-      this.#store.update(resumeVisit(this.catalog, this.state));
-    }
-    const sharedChanges = this.#readSharedChanges();
-    if (sharedChanges) this.#applySharedChanges(sharedChanges);
+    this.#resumeVisit();
+    this.#addressBar.openFirst();
     this.#showFirstView();
     this.#store.subscribe(() => this.#refresh());
     this.#connectMap();
@@ -85,19 +106,21 @@ export class App {
 
   // ── 실종 조건 ──────────────────────────────────────────
 
-  setPlace(place, { fly = true } = {}) {
+  setPlace(place) {
     this.#returnToOverview();
     this.#store.update(selectPlace(this.catalog, this.state, place));
-    if (fly) this.flyToSearchArea();
+    this.flyToSearchArea();
     this.metrics.track(EVENTS.PLACE_SET);
   }
 
   clearPlace() {
     const previous = this.state;
     this.#returnToOverview();
-    this.#store.resetSearch();
+    this.#store.update(clearPlace(previous));
     this.#fitMap();
-    this.#toastWithUndo('실종 위치를 초기화했어요', previous);
+    this.#toastWithUndo('실종 위치를 초기화했어요', () =>
+      this.#restoreSearch(previous),
+    );
   }
 
   setSpecies(species) {
@@ -118,12 +141,14 @@ export class App {
     this.#updateAndFit(selectSpecies(this.catalog, this.state, species));
   }
 
-  setLostDay(lostDay) {
+  /** @param {{ lostDay: string, isLostEarlier: boolean }} selection */
+  setLostDay(selection) {
     this.closeSheet();
-    this.#updateAndFit(selectLostDay(this.catalog, this.state, lostDay));
+    this.#updateAndFit(selectLostDay(this.catalog, this.state, selection));
+    const { lostDay } = selection;
     const { firstDay } = this.catalog.meta;
     if (lostDay && lostDay < firstDay) {
-      this.toast(`${formatMonthDay(firstDay)} 이후 발견분만 있어요`);
+      this.toast(`${formatMonthDay(firstDay)} 이후에 발견된 동물만 있어요`);
     }
   }
 
@@ -140,10 +165,14 @@ export class App {
     });
   }
 
-  restoreRejected() {
-    this.#interrupt();
-    this.#store.update(clearRejected(this.state));
-    this.toast('모두 복원했어요');
+  /** 링크에 담긴 실종 조건과 우리 아이 후보로 바꾼다 */
+  applyLink(changes, message) {
+    const previous = this.state;
+    this.#returnToOverview();
+    this.#store.update(changes);
+    this.metrics.track(EVENTS.SHARED_LINK_OPENED);
+    if (!previous.place) return;
+    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
   flyToSearchArea() {
@@ -152,29 +181,34 @@ export class App {
 
   // ── 공고 확인 ──────────────────────────────────────────
 
-  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
+  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다. 신규 공고나 보던 공고부터 연다 */
   openNearby() {
     const title = hasAppearance(this.state.appearance) ? '비슷한 순' : '거리순';
+    const { newCount, startIndex, firstRecordedIndex } =
+      this.finder.reviewStart();
     this.sheet.openReview(this.finder.unanswered(), title, {
       endsWithGuide: true,
+      newCount,
+      startIndex,
+      onView: ({ current, index }) => {
+        if (index >= firstRecordedIndex) this.#recordLastViewed(current);
+      },
     });
   }
 
+  /** 핀을 눌러 연 카드는 그 공고만 보여 준다. 다른 공고로 이어가면 보던 곳에서 지도가 멀어진다 */
   openNotice(notice) {
-    const isReviewTarget =
-      this.state.place &&
-      this.finder.isInside(notice) &&
-      !this.finder.verdictOf(notice);
-    if (!isReviewTarget) {
-      this.sheet.openReview([notice], '');
-      return;
-    }
-    const others = this.finder.unanswered().filter((other) => other !== notice);
-    // 누른 공고가 맨 앞이라 순서의 이름을 적으면 맞지 않는다
-    this.sheet.openReview([notice, ...others], '', { endsWithGuide: true });
+    this.sheet.openReview([notice], '');
   }
 
+  /** 묶인 핀은 확대해서 나누고, 더 확대할 수 없으면 목록으로 연다 */
   openCluster(notices) {
+    if (this.mapView.canSplit(notices)) {
+      this.closeSheet();
+      this.zoomSteps.add();
+      this.mapView.zoomToSplit(notices);
+      return;
+    }
     const sorted = [...notices].sort(
       (a, b) =>
         this.finder.similarityOf(b) - this.finder.similarityOf(a) ||
@@ -183,12 +217,23 @@ export class App {
     this.sheet.openReview(sorted, '동일 위치 공고');
   }
 
-  openCandidates() {
-    this.sheet.openReview(this.finder.candidates(), '문의 후보');
+  /** 우리 아이 후보나 보류 공고를 다시 연다. 지도에서 빠진 공고가 있으면 그 상태부터 알린다 */
+  openMarked(verdict) {
+    const hasVanished = this.finder.vanished(verdict).length > 0;
+    if (hasVanished) this.sheet.openVanished(verdict);
+    else this.reviewMarked(verdict);
   }
 
-  openHeld() {
-    this.sheet.openReview(this.finder.held(), '보류 목록');
+  /** 우리 아이 후보나 보류 공고 중 보호 중인 공고를 확인한다 */
+  reviewMarked(verdict) {
+    const { reviewTitle } = MARKED_TEXT[verdict];
+    this.sheet.openReview(this.finder.answeredWith(verdict), reviewTitle);
+  }
+
+  openRejected() {
+    this.sheet.openReview(this.finder.rejected(), '제외 목록', {
+      isRejectedList: true,
+    });
   }
 
   openGuide() {
@@ -201,18 +246,40 @@ export class App {
 
   /** 반경을 넓히고 바로 공고 확인으로 이어간다 */
   expandRadius(radiusKm) {
-    this.#store.update(selectRadius(radiusKm));
+    this.setRadius(radiusKm);
     this.openNearby();
   }
 
   answer(notice, verdict) {
-    this.#store.update(recordVerdict(this.state, notice, verdict));
+    this.#store.update(answerNotice(this.state, notice, verdict));
     if (verdict === VERDICT.CANDIDATE) this.metrics.track(EVENTS.CANDIDATE);
   }
 
   /** @param {string|undefined} previousVerdict  없으면 응답을 지운다 */
   restoreVerdict(notice, previousVerdict) {
     this.#store.update(recordVerdict(this.state, notice, previousVerdict));
+  }
+
+  restoreRejected() {
+    const previous = this.state;
+    const count = this.finder.rejected().length;
+    this.closeSheet();
+    this.#store.update(clearRejected(previous));
+    this.#toastWithUndo(`제외한 ${count}마리를 모두 복원했어요`, () =>
+      this.#store.update(previous),
+    );
+  }
+
+  /** 지도에서 빠진 공고를 우리 아이 후보나 보류 목록에서 지운다 */
+  removeMarked(notice) {
+    const previous = this.state;
+    const { removedMessage } = MARKED_TEXT[this.finder.verdictOf(notice)];
+    this.#store.update(recordVerdict(previous, notice, undefined));
+    this.sheet.refresh();
+    this.#toastWithUndo(removedMessage, () => {
+      this.#store.update(previous);
+      this.sheet.refresh();
+    });
   }
 
   markSeen(notice) {
@@ -230,7 +297,10 @@ export class App {
   renderPins(animation) {
     this.mapView.runAfterRelease(() => {
       this.pins.render(animation);
-      this.mapView.renderPlaceNames(this.pins.anchors);
+      this.mapView.renderPlaceNames(this.pins.anchors, {
+        hasPlace: this.state.place !== null,
+        isSheetOpen: this.sheet.isOpen,
+      });
     });
   }
 
@@ -271,7 +341,9 @@ export class App {
     this.filterChips = new FilterChips(this);
     this.statusPanel = new StatusPanel(this);
     this.sheet = new Sheet(this, sheetNode);
-    this.backButton = new BackButton(() => this.#onBack());
+    // 돌아온 주소에는 화면을 열 때의 실종 조건이 담겨 있다
+    this.backButton = new BackButton(() => this.#addressBar.write());
+    this.zoomSteps = new ZoomSteps(this);
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
     this.zoomButtons = new ZoomButtons(this);
@@ -279,20 +351,22 @@ export class App {
 
   #connectMap() {
     this.mapView.onMoveEnd(() => this.renderPins());
+    this.mapView.onRefitNeeded(() => this.#fitMap());
     this.mapView.onBackgroundTap(() => this.closeSheet());
-    this.mapView.onUserMove(() => {
-      if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
+    this.mapView.onPress(() => {
+      if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.end();
     });
-    this.mapView.onLongPress((point) => this.#placeByLongPress(point));
+    // 날짜를 골라 멈춘 상태에서는 그 날짜의 공고를 다른 곳에서도 볼 수 있게 둔다
+    this.mapView.onUserMove(() => {
+      if (this.replay.isRunning) this.replay.end();
+    });
+    this.mapView.onDragStart(() => this.statusPanel.fold());
+    this.mapView.onLongPress((point) => this.#onLongPress(point));
   }
 
   #connectWindow() {
-    window.addEventListener('hashchange', () => {
-      const sharedChanges = this.#readSharedChanges();
-      if (!sharedChanges) return;
-      this.#applySharedChanges(sharedChanges);
-      this.flyToSearchArea();
-    });
+    this.#addressBar.watch();
+    window.addEventListener('storage', () => this.#syncAnswers());
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.#onReturn();
     });
@@ -313,7 +387,15 @@ export class App {
     this.filterChips.render();
     this.statusPanel.render();
     this.renderPins(pinAnimation);
-    this.#writeAddress();
+    this.#addressBar.write();
+  }
+
+  /** 카드를 넘길 때마다 부른다. 빨리 넘어가게 지도는 두고 순번을 적은 현황판만 다시 그린다 */
+  #recordLastViewed({ id }) {
+    const { searchKey } = this.finder;
+    this.#store.record({ lastViewed: { noticeId: id, searchKey } });
+    this.#updateQueries();
+    this.statusPanel.render();
   }
 
   /** 현황판의 높이가 정해져야 그만큼 여백을 두고 지도를 맞출 수 있다 */
@@ -331,14 +413,16 @@ export class App {
     if (this.state.radiusKm !== radiusKm) this.flyToSearchArea();
   }
 
-  #fitMap(options = { animate: true }) {
+  /** @param {{ animate: boolean }} [motion] */
+  #fitMap(motion) {
+    this.zoomSteps.clear();
     const { place, radiusKm } = this.state;
     if (!place) {
-      this.mapView.showCountry();
+      this.mapView.showCountry(motion);
       return;
     }
     const extraPoints = this.#ownDistrictNotices(place);
-    this.mapView.showSearchArea({ place, radiusKm, extraPoints }, options);
+    this.mapView.showSearchArea({ place, radiusKm, extraPoints }, motion);
   }
 
   /** 시·군·구로 검색하면 반경 밖이라도 해당 시·군·구 공고가 모두 보이게 한다 */
@@ -361,63 +445,57 @@ export class App {
     this.replay.end();
   }
 
-  // ── 주소와 방문 ────────────────────────────────────────
+  // ── 방문과 알림 ────────────────────────────────────────
 
-  /** 주소에 실종 조건을 담아 두면 북마크, 홈 화면 추가, 링크 공유로 같은 화면이 열린다 */
-  #writeAddress() {
-    const address = window.location.pathname + toShareHash(this.state);
-    window.history.replaceState(window.history.state, '', address);
+  #resumeVisit() {
+    this.#store.update(resumeVisit(this.catalog, this.state));
+    if (!this.state.place) return;
+    this.#updateQueries();
+    const hasNews = this.finder.newOnes().length > 0;
+    this.#placeWithoutNews = hasNews ? null : this.state.place;
   }
 
-  /** 공유 링크나 북마크를 적용했을 때 바뀔 상태. 바뀌는 실종 조건이 없으면 null */
-  #readSharedChanges() {
-    const shared = fromShareHash(window.location.hash);
-    if (!shared) return null;
-    const changes = applySharedSearch(this.catalog, this.state, shared);
-    const applied = { ...this.state, ...changes };
-    return toShareHash(applied) === toShareHash(this.state) ? null : changes;
-  }
-
-  #applySharedChanges(changes) {
-    const previous = this.state;
-    this.#returnToOverview();
-    this.#store.update(changes);
-    this.metrics.track(EVENTS.SHARED_LINK_OPENED);
-    if (previous.place) {
-      this.#toastWithUndo('링크의 실종 조건을 적용했어요', previous);
+  /** 이미 지정한 실종 위치는 실수로 바꾸지 않게 먼저 확인한다 */
+  #onLongPress(point) {
+    if (this.sheet.isOpen) return;
+    if (!this.state.place) {
+      this.#setPlaceAt(point, '실종 위치를 지정했어요');
+      return;
     }
+    this.toast('실종 위치를 여기로 변경할까요?', {
+      label: '변경',
+      onSelect: () => this.#setPlaceAt(point, '실종 위치를 변경했어요'),
+    });
   }
 
-  /** 공고 상세가 열려 있으면 상세만 닫고, 아니면 이전 페이지로 간다 */
-  #onBack() {
-    this.#writeAddress(); // 돌아온 주소에는 상세를 처음 열 때의 조건이 담겨 있다
-    if (this.sheet.isOpen) this.closeSheet();
-    else window.history.back();
-  }
-
-  #placeByLongPress(point) {
+  #setPlaceAt(point, message) {
     const previous = this.state;
-    this.setPlace(this.catalog.regionIndex.placeAt(point), { fly: false });
-    this.mapView.runAfterRelease(() => {
-      this.flyToSearchArea();
-      this.#toastWithUndo('실종 위치를 변경했어요', previous);
-    });
+    this.setPlace(this.catalog.regionIndex.placeAt(point));
+    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
-  /** 되돌리면 실종 조건만 이전으로 바꾸고 공고별 응답은 유지한다 */
-  #toastWithUndo(message, previous) {
-    this.toast(message, {
-      label: '되돌리기',
-      onSelect: () => {
-        this.#returnToOverview();
-        this.#store.update({ ...previous, verdicts: this.state.verdicts });
-        this.#fitMap();
-      },
-    });
+  /** 다른 곳을 누르면 알림이 사라지므로, 그 전의 상태를 통째로 되돌려도 다른 변경이 없어지지 않는다 */
+  #toastWithUndo(message, onUndo) {
+    this.toast(message, { label: '되돌리기', onSelect: onUndo });
   }
 
-  /** 다른 앱에 있다가 돌아왔을 때 날짜가 바뀌었거나 새 빌드가 나왔는지 확인한다 */
+  #restoreSearch(previous) {
+    this.#returnToOverview();
+    this.#store.update(previous);
+    this.#fitMap();
+  }
+
+  /** 다른 탭에서 한 응답을 반영한다. 되돌리기는 그 전의 상태를 통째로 되돌리므로 알림도 닫는다 */
+  #syncAnswers() {
+    if (!this.#store.syncAnswers()) return;
+    this.#toast.hide();
+    this.sheet.refresh();
+  }
+
+  /** 다른 앱이나 탭에 있다가 돌아왔을 때 응답과 날짜가 바뀌었거나 새 빌드가 나왔는지 확인한다 */
   async #onReturn() {
+    // 가려진 탭은 멈춰 있어 storage 이벤트를 아직 받지 못했을 수 있다
+    this.#syncAnswers();
     if (this.#renderedDay !== today()) {
       this.#renderedDay = today();
       this.#refresh();

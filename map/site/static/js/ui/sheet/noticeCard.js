@@ -2,65 +2,102 @@
 import { OFFICIAL_LINKS } from '../../config.js';
 import { formatMonthDay } from '../../domain/dates.js';
 import { shortenRegion } from '../../domain/korean.js';
+import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, externalLink } from '../dom.js';
 import { createCallBox, createCallLink, createPhoneNumber } from './callBox.js';
 import {
+  afterPeriodNote,
   describeAnimal,
+  describeDaysLeft,
+  describeDistance,
   describeFoundDay,
-  describeLocation,
   describePeriod,
   describeRemark,
   foundDayNote,
-  periodNote,
   pinAccuracyNote,
+  reasonToCall,
 } from './noticeText.js';
-
-/** 카드가 바뀐 뒤 이 시간 안에 들어온 탭은 이전 카드에 대한 더블 탭으로 본다 */
-const DOUBLE_TAP_MS = 450;
 
 const SHELTERED_NOTE = '현재는 아래 보호소에서 보호 중이에요.';
 const COMPARE_ADVICE =
-  '성별·품종은 오기일 수 있어요. 얼굴과 무늬를 우선 확인하세요.';
-const ADOPTION_WARNING =
-  '입양 예정으로 표기된 공고예요. 본인 반려동물이면 즉시 전화하세요.';
+  '성별·품종은 잘못 적혔을 수 있어요. 얼굴과 무늬부터 비교하세요.';
 
 const isCandidate = ({ finder }, notice) =>
   finder.verdictOf(notice) === VERDICT.CANDIDATE;
 
+const isRejected = ({ finder }, notice) =>
+  finder.verdictOf(notice) === VERDICT.REJECTED;
+
 // ── 제목 ───────────────────────────────────────────────────
 
-/** '거리순 2 / 14'. 핀 하나만 열었으면 '' */
-const describePosition = ({ title, index, total }) =>
-  [title, total > 1 && `${index + 1} / ${total}`].filter(Boolean).join(' ');
+/** 끝의 공백은 스크린 리더가 뒤에 오는 순번과 붙여 읽지 않게 한다 */
+const NEW_LABEL = '신규 ';
 
+/** '거리순 4 / 50'. 신규 공고는 '신규' 표시 뒤에 신규끼리 센 '1 / 3'을 적는다. 핀 하나만 열었으면 '' */
+const describePosition = ({ title, index, total, newCount, isShowingNew }) =>
+  isShowingNew
+    ? `${index + 1} / ${newCount}`
+    : [title, total > 1 && `${index + 1} / ${total}`].filter(Boolean).join(' ');
+
+/** 카드가 바뀌면 화면 낭독기가 제목부터 읽으므로, 어떤 동물인지 알 수 있게 외형도 넣는다 */
 const createTitle = (app, session) => {
-  const { current: notice } = session;
-  const context = describePosition(session) || shortenRegion(notice.district);
+  const { current: notice, isShowingNew } = session;
+  const isNew = isShowingNew || app.finder.isNew(notice);
+  const position = describePosition(session) || shortenRegion(notice.district);
+  const context = [position, describeDistance(notice, app)].filter(Boolean);
   const foundDay = describeFoundDay(notice, app.state);
   return [
     element(
       'small',
       '',
-      app.finder.isNew(notice) && element('span', 'new-badge', '신규'),
-      context,
+      isNew && element('span', 'new-badge', NEW_LABEL),
+      context.join(' · '),
     ),
-    `${foundDay} · ${describeLocation(notice, app)}`,
+    element('span', 'visually-hidden', `${notice.summary} · `),
+    `${foundDay} · ${notice.placeLabel}`,
   ];
 };
 
 // ── 본문 ───────────────────────────────────────────────────
 
-const createProfile = (notice, { place }) =>
-  element(
+/** 종료된 공고는 전체의 절반이 넘어, 빨간색은 종료가 임박한 공고에만 쓴다 */
+const isEndingSoon = (notice) =>
+  notice.deadline().level === DEADLINE_LEVEL.URGENT;
+
+const createDeadlineLabel = (notice) => {
+  const className = isEndingSoon(notice) ? 'deadline urgent' : 'deadline';
+  return element('span', className, describeDaysLeft(notice));
+};
+
+const createCallNote = (notice, reason) => {
+  const isUrgent = isEndingSoon(notice) || notice.isAdoptionPending;
+  return element('p', isUrgent ? 'call-note urgent' : 'call-note', reason);
+};
+
+const createRemark = (remark) =>
+  element('p', 'remark', element('b', '', '특이사항'), ` ${remark}`);
+
+/** 바로 구분되는 내용부터 보여 준다. 비교하는 방법은 목록의 첫 카드에서만 안내한다 */
+const createProfile = ({ state, catalog }, { current: notice, index }) => {
+  const callReason = reasonToCall(notice, catalog.meta.lastDay);
+  const remark = describeRemark(notice);
+  const isComparing = state.place && index === 0;
+  return element(
     'div',
     'profile',
-    element('h3', '', notice.breedLabel),
+    element(
+      'div',
+      'profile-title',
+      element('h3', '', notice.breedLabel),
+      createDeadlineLabel(notice),
+    ),
+    callReason && createCallNote(notice, callReason),
     element('p', '', describeAnimal(notice)),
-    place && element('p', 'note', COMPARE_ADVICE),
-    notice.isAdoptionPending &&
-      element('p', 'adoption-warning', ADOPTION_WARNING),
+    remark && createRemark(remark),
+    isComparing && element('p', 'note', COMPARE_ADVICE),
   );
+};
 
 /** 카드에 표시할 공고 정보. 빈 안내(notes)는 표시하지 않는다 */
 const listFacts = (app, notice) => [
@@ -75,7 +112,6 @@ const listFacts = (app, notice) => [
     link: createPhoneNumber(app, notice, 'phone-number'),
     notes: [notice.shelter.address],
   },
-  { label: '특이사항', value: describeRemark(notice) },
   {
     label: '발견일',
     value: formatMonthDay(notice.foundDay),
@@ -84,7 +120,7 @@ const listFacts = (app, notice) => [
   {
     label: '공고 기간',
     value: describePeriod(notice),
-    notes: [periodNote(notice, app.catalog.meta.lastDay)],
+    notes: [afterPeriodNote(notice)],
   },
   { label: '공고번호', value: notice.noticeNo },
 ];
@@ -103,13 +139,14 @@ const createFact = ({ label, value, link, notes = [] }) =>
     ),
   );
 
-const createBody = (app, notice, photo) =>
-  element(
+const createBody = (app, session, photo) => {
+  const { current: notice } = session;
+  return element(
     'div',
     'sheet-body',
     isCandidate(app, notice) && createCallBox(app, notice),
     photo,
-    createProfile(notice, app.state),
+    createProfile(app, session),
     element('dl', 'facts', ...listFacts(app, notice).map(createFact)),
     externalLink(
       'secondary-button',
@@ -117,47 +154,43 @@ const createBody = (app, notice, photo) =>
       OFFICIAL_LINKS.notice(notice.id),
     ),
   );
+};
 
 // ── 응답 버튼 ──────────────────────────────────────────────
 
 /**
- * 카드가 표시된 직후의 탭을 무시한다. 더블 탭으로 다음 공고까지 응답하는 것을 막는다.
- * 느린 기기에서는 렌더링 전의 탭이 나중에 전달되므로, 렌더링이 끝난 시점부터 시간을 잰다.
+ * 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다.
+ * 같은 자리를 이어서 누르다가 후보 표시가 바뀌지 않게, 목록의 마지막에서는 '보류' 대신 '마치기'를 둔다.
  */
-const ignoreDoubleTap = (footer) => {
-  let shownAt = Infinity;
-  requestAnimationFrame(() =>
-    setTimeout(() => {
-      shownAt = performance.now();
-    }),
-  );
-  const stopEarlyTap = (event) => {
-    if (event.timeStamp - shownAt >= DOUBLE_TAP_MS) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  footer.addEventListener('click', stopEarlyTap, { capture: true });
-};
-
-/** 문의 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
-const createFooter = (app, session, { onAnswer, onNext }) => {
-  const { current: notice, total } = session;
+const createAnswerButtons = (app, session, { onAnswer, onNext }) => {
+  const { current: notice, upcoming } = session;
   const isCalling = isCandidate(app, notice);
-  const footer = element(
-    'div',
-    'sheet-footer',
+  const canGoOn = isCalling && session.total > 1;
+  return [
     button('answer-no', '우리 아이 아니에요', () => onAnswer(VERDICT.REJECTED)),
-    isCalling && total > 1
-      ? button('answer-hold', '다음 공고', onNext)
+    canGoOn
+      ? button('answer-hold', upcoming ? '다음 공고' : '마치기', onNext)
       : button('answer-hold', '보류', () => onAnswer(VERDICT.HELD)),
     isCalling
       ? createCallLink(app, notice, { className: 'answer-yes' })
       : button('answer-yes', '우리 아이 같아요', () =>
           onAnswer(VERDICT.CANDIDATE),
         ),
-  );
-  ignoreDoubleTap(footer);
-  return footer;
+  ];
+};
+
+/** 제외한 공고를 다시 볼 때. 한 마리만 남았으면 '모두 복원'이 필요 없다 */
+const createRestoreButtons = (app, { onRestore }) => [
+  app.finder.rejected().length > 1 &&
+    button('answer-hold', '모두 복원', () => app.restoreRejected()),
+  button('answer-yes', '제외 취소', onRestore),
+];
+
+const createFooter = (app, session, handlers) => {
+  const buttons = isRejected(app, session.current)
+    ? createRestoreButtons(app, handlers)
+    : createAnswerButtons(app, session, handlers);
+  return element('div', 'sheet-footer', ...buttons);
 };
 
 /**
@@ -168,14 +201,11 @@ const createFooter = (app, session, { onAnswer, onNext }) => {
  * @param {HTMLElement} options.photo
  * @param {(verdict: string) => void} options.onAnswer
  * @param {() => void} options.onNext  응답을 바꾸지 않고 다음 공고로
+ * @param {() => void} options.onRestore  제외를 취소한다
  * @returns {{ title: Array<Node|string>, body: HTMLElement, footer: HTMLElement }}
  */
-export const createNoticeCard = (
-  app,
-  session,
-  { photo, onAnswer, onNext },
-) => ({
+export const createNoticeCard = (app, session, { photo, ...handlers }) => ({
   title: createTitle(app, session),
-  body: createBody(app, session.current, photo),
-  footer: createFooter(app, session, { onAnswer, onNext }),
+  body: createBody(app, session, photo),
+  footer: createFooter(app, session, handlers),
 });

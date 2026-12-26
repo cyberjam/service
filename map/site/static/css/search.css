@@ -49,6 +49,7 @@
   outline: 0;
   background: none;
   font-size: var(--text-input);
+  text-overflow: ellipsis;
   -webkit-appearance: none;
   appearance: none;
 }
@@ -60,6 +61,11 @@
 
 #search-input::-webkit-search-cancel-button {
   display: none;
+}
+
+/* 공유하려다 실종 조건을 지우지 않게 띄운다 */
+#clear-place {
+  margin-right: 8px;
 }
 
 /* ── 검색 결과 ── */
@@ -104,7 +110,11 @@
   cursor: default;
 }
 
-/* ── 조건 선택 ── 화면 끝까지 이어 옆으로 넘길 수 있음을 드러낸다 */
+/* ── 조건 선택 ── 화면 끝까지 이어 옆으로 넘길 수 있음을 드러낸다. 칩 사이에서는 지도를 움직인다 */
+
+#top-bar > #filter-chips {
+  pointer-events: none;
+}
 
 #filter-chips {
   display: flex;
@@ -120,6 +130,7 @@
 }
 
 .chip {
+  pointer-events: auto;
   position: relative;
   display: inline-flex;
   flex: none;
@@ -208,6 +219,13 @@
   /* 실종 위치를 지정하면 현황판이 검색창 바로 아래까지 높아진다. 칩은 그 오른쪽에 둔다 */
   #app:has(#nearby-controls:not([hidden])) #filter-chips {
     margin-left: var(--panel-width);
+  }
+}
+
+/* 낮은 세로 화면에서는 펼친 현황판이 칩 자리까지 쓴다 */
+@media (max-width: 559px) and (max-height: 520px) {
+  #app:has(#status-panel:not(.folded)) #filter-chips {
+    display: none;
   }
 }
 

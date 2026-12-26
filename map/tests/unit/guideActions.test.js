@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { OFFICIAL_LINKS } from '../../site/static/js/config.js';
+import { VERDICT } from '../../site/static/js/domain/verdict.js';
 import {
   areActionsBelowTodo,
   listActions,
@@ -91,10 +92,9 @@ test('반경 확대 버튼은 실종일 이전 발견분이 섞여 있으면 함
 test('버튼을 누르면 해당하는 화면을 연다', () => {
   const calls = [];
   const app = {
-    openCandidates: () => calls.push('문의 후보'),
+    openMarked: (verdict) => calls.push(verdict),
     openNearby: () => calls.push('인근 공고'),
     expandRadius: (radiusKm) => calls.push(`반경 ${radiusKm}km`),
-    openHeld: () => calls.push('보류 목록'),
   };
   actionsFor({
     candidateCount: 1,
@@ -102,7 +102,12 @@ test('버튼을 누르면 해당하는 화면을 연다', () => {
     widerSearch,
     heldCount: 2,
   }).forEach(({ onSelect }) => onSelect(app));
-  assert.deepEqual(calls, ['문의 후보', '인근 공고', '반경 30km', '보류 목록']);
+  assert.deepEqual(calls, [
+    VERDICT.CANDIDATE,
+    '인근 공고',
+    '반경 30km',
+    VERDICT.HELD,
+  ]);
 });
 
 test('실종 직후에는 버튼을 체크리스트 아래에, 수집 전이면 위에 둔다', () => {

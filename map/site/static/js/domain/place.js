@@ -21,12 +21,26 @@ const WHOLE_REGION_RADIUS_KM = 5;
 
 export const isDistrict = (place) => place.type === PLACE_TYPE.DISTRICT;
 
+export const isSamePosition = (place, other) =>
+  place?.lng === other.lng && place.lat === other.lat;
+
 /** 보호소를 관할하는 시·군·구까지만 남긴다. '경기 고양시 덕양구' → '경기 고양시' */
 export const toDistrictName = (name) => name.split(' ').slice(0, 2).join(' ');
 
 /** '서울 마포구 연남동' → '연남동'. 지도에서 지정한 위치('연남동 근처')는 그대로 */
 export const shortPlaceName = (place) =>
   place.type === PLACE_TYPE.POINT ? place.name : place.name.split(' ').pop();
+
+/**
+ * 검색창에 표시할 이름. 좁은 화면에서 뒤가 잘려도 동 이름이 보이게 앞에 둔다.
+ * '경기 수원시 장안구 정자동' → '정자동 (수원시 장안구)'
+ */
+export const describePlace = (place) => {
+  const regions = place.name.split(' ').slice(0, -1);
+  const isSingleName = place.type === PLACE_TYPE.POINT || regions.length === 0;
+  if (isSingleName) return place.name;
+  return `${shortPlaceName(place)} (${regions.slice(-2).join(' ')})`;
+};
 
 /** 검색 범위 이름. '연남동 반경 10km', '고양시 및 반경 10km' */
 export const describeArea = (place, radiusKm) => {

@@ -28,7 +28,7 @@ const createBody = (app, situation) => {
     'div',
     'sheet-body guide',
     element('p', 'lead', guideLead(situation)),
-    // 문의 후보가 있으면 그 공고의 보호소가 먼저다. 후보의 연락처는 아래 버튼으로 연다
+    // 우리 아이 후보가 있으면 그 공고의 보호소가 먼저다. 후보의 연락처는 아래 버튼으로 연다
     situation.candidateCount === 0 && contacts.first,
     ...guideNotes(situation).map((note) => element('p', '', note)),
     ...(areActionsBelowTodo(situation) ? [todo, buttons] : [buttons, todo]),

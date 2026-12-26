@@ -3,6 +3,7 @@ import { button, element, setChildren } from './dom.js';
 import { drawOnChange } from './drawOnChange.js';
 import { icon } from './icons.js';
 import {
+  describeSelection,
   listAppearanceCriteria,
   listSpeciesFilters,
 } from './panel/filterOptions.js';
@@ -85,7 +86,7 @@ export class FilterChips {
       hasPlace: state.place !== null,
       speciesFilters: listSpeciesFilters(this.#app),
       criteria: listAppearanceCriteria(this.#app),
-      rejectedCount: finder.rejectedCount(),
+      rejectedCount: finder.rejected().length,
     });
   }
 
@@ -94,9 +95,9 @@ export class FilterChips {
     const chips = hasPlace
       ? this.#createFeatureChips(criteria)
       : this.#createFilterChips(speciesFilters, criteria);
-    const restoreChip =
-      rejectedCount > 0 && this.#createRestoreChip(rejectedCount);
-    setChildren(this.#container, ...chips, restoreChip);
+    const rejectedChip =
+      rejectedCount > 0 && this.#createRejectedChip(rejectedCount);
+    setChildren(this.#container, rejectedChip, ...chips);
     if (criteria.some(hasValue)) this.#container.scrollLeft = 0;
     this.#restoreFocus(focusedName);
   }
@@ -149,9 +150,10 @@ export class FilterChips {
     );
   }
 
-  #createRestoreChip(rejectedCount) {
-    return button('chip', `제외한 ${rejectedCount}마리 복원`, () =>
-      this.#app.restoreRejected(),
+  /** 맨 앞에 두므로, 좁은 화면에서 다른 칩을 밀어내지 않게 짧게 적는다 */
+  #createRejectedChip(rejectedCount) {
+    return button('chip', `제외 ${rejectedCount}마리`, () =>
+      this.#app.openRejected(),
     );
   }
 
@@ -163,13 +165,7 @@ export class FilterChips {
 
   #selectAppearance(name, value) {
     this.#app.setAppearance({ [name]: value });
-    if (!value) return;
-    const { state, finder } = this.#app;
-    if (!state.place && name === 'breed') {
-      this.#app.toast('믹스견으로 등록된 공고는 제외될 수 있어요');
-    }
-    if (state.place && finder.unanswered().length > 1) {
-      this.#app.toast('모든 공고를 비슷한 순으로 보여 드려요');
-    }
+    const message = describeSelection(this.#app, { name, value });
+    if (message) this.#app.toast(message);
   }
 }

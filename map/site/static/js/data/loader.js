@@ -10,9 +10,21 @@ const wait = (ms) =>
     setTimeout(resolve, ms);
   });
 
+/** 조금씩 받을 때마다 기록을 남긴다. 큰 자료를 느리게 받는 것과 연결이 끊긴 것을 main.js 가 구분한다 */
+const recordChunks = async ({ body }) => {
+  const recorder = new WritableStream({
+    write() {
+      performance.mark('chunk-received');
+    },
+  });
+  await body.pipeTo(recorder);
+};
+
 const requestJson = async (url, options) => {
   const response = await fetch(url, options);
   if (!response.ok) throw new Error(`${url} ${response.status}`);
+  // 받다가 생긴 오류는 json() 에서도 나므로 거기서 처리한다
+  recordChunks(response.clone()).catch(() => {});
   return response.json();
 };
 

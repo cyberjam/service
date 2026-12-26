@@ -15,11 +15,16 @@ export class JsonStorage {
     }
   }
 
+  /**
+   * 저장하지 못해도 이번 방문 동안은 그대로 쓸 수 있다.
+   * @returns {boolean} 저장했는지
+   */
   write(value) {
     try {
       window.localStorage.setItem(this.#key, JSON.stringify(value));
+      return true;
     } catch {
-      // 저장하지 못해도 이번 방문 동안은 그대로 쓸 수 있다
+      return false;
     }
   }
 }

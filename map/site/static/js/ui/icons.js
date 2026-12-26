@@ -31,6 +31,12 @@ const ICONS = {
   down: { path: 'm7 10 5 5 5-5', style: OUTLINED },
   next: { path: 'm10 7 5 5-5 5', style: OUTLINED },
   prev: { path: 'm14 7-5 5 5 5', style: OUTLINED },
+  zoomIn: {
+    path:
+      'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z' +
+      'm-1.7 4.8 5.2 5.2M10.5 7.9v5.2M7.9 10.5h5.2',
+    style: OUTLINED,
+  },
 };
 
 const createSvgNode = (tag, attributes) => {

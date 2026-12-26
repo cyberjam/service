@@ -31,6 +31,10 @@ const createOption = (place, index, onSelect) => {
   return option;
 };
 
+/** 화면 낭독기로 알릴 내용. 검색어와 이름이 다른 지명만 있으면 결과 수 대신 안내문만 알린다 */
+const describeAloud = ({ hint, places, isFirstActive }) =>
+  isFirstActive ? `검색 결과 ${places.length}곳. ${hint}`.trim() : hint;
+
 /**
  * 검색창 아래에 여는 검색 결과 목록.
  * 포커스는 입력창에 두고, 활성 항목은 입력창의 aria-activedescendant 로 알린다.
@@ -39,6 +43,9 @@ export class SuggestionList {
   #root = document.getElementById('app');
 
   #node = document.getElementById('search-results');
+
+  /** 포커스가 없는 목록의 내용은 저절로 읽히지 않아 여기에 적어 알린다 */
+  #status = document.getElementById('search-status');
 
   #input;
 
@@ -78,6 +85,7 @@ export class SuggestionList {
     );
     setChildren(this.#node, hint ? createHint(hint) : null, ...this.#options);
     this.#setActive(isFirstActive ? 0 : NOTHING_ACTIVE);
+    this.#status.textContent = describeAloud({ hint, places, isFirstActive });
     this.#node.hidden = false;
     this.#root.classList.add('searching');
     this.#input.setAttribute('aria-expanded', 'true');
@@ -85,6 +93,7 @@ export class SuggestionList {
 
   close() {
     this.#setActive(NOTHING_ACTIVE);
+    this.#status.textContent = '';
     this.#node.hidden = true;
     this.#root.classList.remove('searching');
     this.#input.setAttribute('aria-expanded', 'false');

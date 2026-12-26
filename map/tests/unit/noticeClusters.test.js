@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clusterNotices } from '../../site/static/js/map/noticeClusters.js';
+import {
+  clusterBySearchArea,
+  clusterNotices,
+  findSplitZoom,
+} from '../../site/static/js/map/noticeClusters.js';
 
 const ZOOM = 10;
 const WORLD_SIZE_PX = 256 * 2 ** ZOOM;
@@ -42,6 +46,27 @@ test('확대하면 묶인 공고가 나뉜다', () => {
   const notices = [noticeAt('a', 100, 100), noticeAt('b', 130, 100)];
   assert.deepEqual(summarize(clusterNotices(notices, ZOOM)), ['a+b']);
   assert.deepEqual(summarize(clusterNotices(notices, ZOOM + 1)), ['a', 'b']);
+});
+
+test('묶인 공고가 처음 나뉘는 줌을 찾는다', () => {
+  const range = { zoom: ZOOM, maxZoom: 15 };
+  const notices = [noticeAt('a', 100, 100), noticeAt('b', 130, 100)];
+  // 30px 떨어진 공고는 한 단계 확대해야 48px 넘게 벌어진다
+  assert.equal(findSplitZoom(notices, range), ZOOM + 1);
+
+  const lastZoom = { zoom: ZOOM, maxZoom: ZOOM + 1 };
+  assert.equal(findSplitZoom(notices, lastZoom), ZOOM + 1);
+
+  const farther = [...notices, noticeAt('c', 140, 100)];
+  assert.equal(findSplitZoom(farther, range), ZOOM + 0.5);
+});
+
+test('같은 자리에 있거나 더 확대할 수 없으면 나뉘는 줌이 없다', () => {
+  const samePlace = [noticeAt('a', 100, 100), noticeAt('b', 100, 100)];
+  assert.equal(findSplitZoom(samePlace, { zoom: ZOOM, maxZoom: 15 }), null);
+
+  const nearby = [noticeAt('a', 100, 100), noticeAt('b', 130, 100)];
+  assert.equal(findSplitZoom(nearby, { zoom: ZOOM, maxZoom: ZOOM }), null);
 });
 
 test('목록에서 앞선 공고가 묶음의 대표가 된다', () => {
@@ -97,6 +122,17 @@ test('공고가 많아도 빠뜨리거나 두 번 넣지 않고, 핀끼리 겹�
       ),
   );
   assert.equal(hasOverlap, false);
+});
+
+test('검색 범위 안과 밖의 공고는 가까워도 따로 묶는다', () => {
+  const notices = [
+    noticeAt('outside', 100, 100),
+    noticeAt('inside', 110, 100),
+    noticeAt('another-inside', 120, 100),
+  ];
+  const isInside = ({ id }) => id !== 'outside';
+  const clusters = clusterBySearchArea(notices, { zoom: ZOOM, isInside });
+  assert.deepEqual(summarize(clusters), ['inside+another-inside', 'outside']);
 });
 
 test('공고가 없으면 묶음도 없다', () => {

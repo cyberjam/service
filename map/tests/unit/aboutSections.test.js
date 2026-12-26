@@ -20,17 +20,25 @@ const COUNTS = {
   shownCount: 3929,
 };
 
+const BROWSER = {
+  isIos: false,
+  isHomeScreenApp: false,
+  isInAppBrowser: false,
+};
+
 const createSections = ({
   records = [],
   meta = {},
   goatcounterCode = '',
+  device = {},
 } = {}) => {
   const catalog = createCatalog(records, { meta: { ...COUNTS, ...meta } });
-  const sections = createAboutSections({
+  const app = {
     catalog,
     coverage: new DataCoverage(catalog.meta, ''),
     buildInfo: { contactUrl: CONTACT_URL, goatcounterCode },
-  });
+  };
+  const sections = createAboutSections(app, { ...BROWSER, ...device });
   return new Map(
     sections.map(({ title, paragraphs }) => [title, paragraphs.flat()]),
   );
@@ -82,10 +90,31 @@ test('종료된 공고와 가린 사진, 없는 사진을 센다', () => {
   });
   const [, ended] = sections.get('공고 종료 후 절차');
   assert.match(ended, /보호 중인 동물이 1마리 있어요/);
-  assert.match(ended, /빨간 핀은 2일 이내 종료/);
+  assert.match(ended, /빨간 핀에는 2일 이내에 공고가 종료되는 동물이 있어요/);
   const [photos] = sections.get('사진');
   assert.match(photos, /노출된 1마리의 사진은 가림 처리/);
-  assert.match(photos, /2마리는 원본 서버에서/);
+  assert.match(photos, /2마리는 공공데이터에서 사진을 받지 못했어요/);
+});
+
+test('홈 화면에 추가하는 방법을 기기에 맞게 안내한다', () => {
+  const guideFor = (device) =>
+    createSections({ device }).get('홈 화면에 추가')?.join(' ');
+  const iosGuide = guideFor({ isIos: true });
+  assert.match(iosGuide, /공유 버튼을 누르고 ‘홈 화면에 추가’/);
+  assert.match(iosGuide, /실종 조건과 우리 아이 후보만 이어지고/);
+  const guide = guideFor({ isIos: false });
+  assert.match(guide, /브라우저 메뉴에서 ‘홈 화면에 추가’/);
+  assert.doesNotMatch(guide, /따로 저장/);
+  assert.equal(guideFor({ isHomeScreenApp: true }), undefined);
+});
+
+test('앱 안의 브라우저에서는 홈 화면에 추가하는 대신 링크를 보관하게 한다', () => {
+  const sections = createSections({ device: { isInAppBrowser: true } });
+  assert.equal(sections.get('홈 화면에 추가'), undefined);
+  assert.match(
+    sections.get('다시 열기').join(' '),
+    /‘나와의 채팅’에 보내 두면/,
+  );
 });
 
 test('방문 통계는 실제로 집계하는 배포에서만 안내한다', () => {

@@ -1,11 +1,12 @@
 import { LARGEST_RADIUS_KM } from '../config.js';
 import { matchesAppearance, similarity } from './appearance.js';
 import { daysBetween } from './dates.js';
+import { toFingerprint } from './fingerprint.js';
 import { countsAsAfterLoss } from './foundDay.js';
 import { distanceKm } from './geo.js';
 import { GWANGJU_NAME, isGwangjuDistrict } from './gwangju.js';
 import { isDistrict } from './place.js';
-import { VERDICT } from './verdict.js';
+import { idsAnswered, VERDICT } from './verdict.js';
 
 /** 상세 위치를 모르는 공고는 오차만큼 넉넉히 포함하되 이 거리까지만 */
 const MAX_VAGUE_ALLOWANCE_KM = 12;
@@ -91,11 +92,36 @@ export class NoticeFinder {
 
   /** 범위 안에서 아직 응답하지 않은 공고. 신규, 유사도, 거리 순 */
   unanswered(radiusKm) {
-    return this.nearby(radiusKm)
-      .filter((notice) => !this.verdictOf(notice))
-      .map((notice) => this.#toReviewItem(notice))
-      .sort(compareReviewItems)
-      .map(({ notice }) => notice);
+    return this.#sortForReview(
+      this.nearby(radiusKm).filter((notice) => !this.verdictOf(notice)),
+    );
+  }
+
+  /** 공고의 순서를 정하는 실종 조건의 지문. 조건을 구별할 수만 있으면 되므로 원문은 저장하지 않는다 */
+  get searchKey() {
+    const { place, lostDay, species, radiusKm, appearance } = this.#state;
+    const position = [place?.lng, place?.lat];
+    return toFingerprint(
+      JSON.stringify([position, lostDay, species, radiusKm, appearance]),
+    );
+  }
+
+  /**
+   * unanswered() 에서 이어서 볼 순번. 마지막으로 본 공고부터, 그 공고에 응답했으면 그다음 공고부터 본다.
+   * 실종 조건이 바뀌었거나 마지막까지 봤으면 0
+   */
+  resumeIndex() {
+    const { lastViewed } = this.#state;
+    if (lastViewed?.searchKey !== this.searchKey) return 0;
+    const notice = this.#catalog.find(lastViewed.noticeId);
+    if (!notice) return 0;
+    const unanswered = this.unanswered();
+    // 응답해서 빠진 공고는 원래 자리에 다시 넣어 본다. 그 자리에 다음 공고가 있다
+    const notices = unanswered.includes(notice)
+      ? unanswered
+      : this.#sortForReview([notice, ...unanswered]);
+    const index = notices.indexOf(notice);
+    return index === notices.length - 1 ? 0 : index;
   }
 
   /** 응답과 관계없이 동물 종류, 실종일, 검색 범위가 모두 맞는 공고 */
@@ -103,39 +129,42 @@ export class NoticeFinder {
     return this.matchesSearch(notice) && this.isInside(notice);
   }
 
-  /** 범위 안에서 응답한 공고(제외, 보류, 문의 후보) */
+  /** 범위 안에서 응답한 공고(제외, 보류, 우리 아이 후보) */
   answeredNearby() {
     return this.#catalog.notices.filter(
       (notice) => this.verdictOf(notice) && this.isRelevant(notice),
     );
   }
 
-  held() {
-    return this.nearby().filter(
-      (notice) => this.verdictOf(notice) === VERDICT.HELD,
-    );
+  /** 그 응답을 한 공고 수. 자료에서 사라진 공고도 센다 */
+  countAnswered(verdict) {
+    return idsAnswered(this.#state.verdicts, verdict).length;
   }
 
-  /** '우리 아이 같아요'로 표시한 공고. 검색 범위와 무관하게 전부 */
-  candidates() {
+  /** 그 응답을 한 보호 중인 공고. 조건을 바꿔도 찾을 수 있게 검색 범위와 무관하게 전부 */
+  answeredWith(verdict) {
     return this.#catalog.notices.filter(
-      (notice) => this.verdictOf(notice) === VERDICT.CANDIDATE,
+      (notice) => this.verdictOf(notice) === verdict,
     );
   }
 
-  rejectedCount() {
-    return this.#catalog.notices.filter((notice) => this.#isRejected(notice))
-      .length;
+  /**
+   * 그 응답을 한 뒤 자료에서 사라진 공고
+   * @returns {({ id: string } & Partial<CandidateDetails>)[]}  id 만 저장하던 때의 기록에는 id 만 있다
+   */
+  vanished(verdict) {
+    const { verdicts, candidateDetails } = this.#state;
+    return idsAnswered(verdicts, verdict)
+      .filter((id) => !this.#catalog.has(id))
+      .map((id) => ({ id, ...candidateDetails[id] }));
   }
 
-  /** 상세 위치를 몰라 범위 밖인데도 넉넉히 포함한 공고 수 */
-  countVague(notices) {
-    return notices.filter(
-      (notice) =>
-        notice.hasVagueLocation &&
-        this.distanceKm(notice) > this.#state.radiusKm &&
-        !this.#isInSearchedDistrict(notice),
-    ).length;
+  /** '우리 아이 아니에요'로 제외한 공고. 잘못 누른 공고를 찾기 쉽게 최근에 제외한 것부터 */
+  rejected() {
+    return idsAnswered(this.#state.verdicts, VERDICT.REJECTED)
+      .reverse()
+      .map((id) => this.#catalog.find(id))
+      .filter(Boolean);
   }
 
   similarityOf(notice) {
@@ -161,6 +190,22 @@ export class NoticeFinder {
     return this.unanswered().filter((notice) => this.isNew(notice));
   }
 
+  /**
+   * '공고 확인하기'로 unanswered() 를 열 때의 순번. 신규 공고나 보던 공고부터 본다.
+   * @returns {{ newCount: number, startIndex: number, firstRecordedIndex: number }}
+   *   firstRecordedIndex 는 '마지막으로 본 공고'로 기록하기 시작할 순번
+   */
+  reviewStart() {
+    const newCount = this.newOnes().length;
+    const resumeIndex = this.resumeIndex();
+    if (newCount === 0) {
+      return { newCount, startIndex: resumeIndex, firstRecordedIndex: 0 };
+    }
+    // 신규 공고부터 볼 때는 보던 공고까지 와야 기록한다. 신규만 보고 닫아도 보던 순번이 남는다
+    const firstRecordedIndex = Math.max(newCount, resumeIndex);
+    return { newCount, startIndex: 0, firstRecordedIndex };
+  }
+
   #isRejected(notice) {
     return this.verdictOf(notice) === VERDICT.REJECTED;
   }
@@ -173,6 +218,13 @@ export class NoticeFinder {
 
   #isInSearchedDistrict(notice) {
     return isDistrict(this.#state.place) && this.isOwnDistrict(notice);
+  }
+
+  #sortForReview(notices) {
+    return notices
+      .map((notice) => this.#toReviewItem(notice))
+      .sort(compareReviewItems)
+      .map(({ notice }) => notice);
   }
 
   /** 정렬 기준은 공고마다 한 번만 계산한다 */

@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from pipeline.public_api import KST
 from pipeline.settings import Settings
@@ -86,6 +87,15 @@ def test_index_page_lists_every_module_to_preload(workshop):
 
 def test_real_index_page_has_a_place_for_the_preload_list():
     assert PRELOAD_MARK in (SITE_DIR / "index.html").read_text(encoding="utf-8")
+
+
+def test_home_screen_icons_have_the_declared_sizes():
+    manifest = json.loads(
+        (SITE_DIR / "manifest.webmanifest").read_text(encoding="utf-8")
+    )
+    for icon in manifest["icons"]:
+        with Image.open(SITE_DIR / icon["src"]) as image:
+            assert f"{image.width}x{image.height}" == icon["sizes"]
 
 
 @pytest.mark.parametrize("site_url", ["https://a.example/b/", "https://a.example/b"])

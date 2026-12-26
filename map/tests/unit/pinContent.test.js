@@ -26,7 +26,8 @@ const describeRecords = (records, { state, selectedId } = {}) => {
   const selectedNotice =
     catalog.notices.find(({ id }) => id === selectedId) ?? null;
   const cluster = { representative, notices: catalog.notices };
-  return describePin(cluster, { finder, selectedNotice });
+  const hasPlace = Boolean(state?.place);
+  return describePin(cluster, { finder, selectedNotice, hasPlace });
 };
 
 const activeClasses = ({ classes }) =>
@@ -51,7 +52,7 @@ test('종료된 공고와 상세 위치를 모르는 공고를 구분한다', ()
   const content = describeRecords([
     createRecord({ noticeEnd: '20261224', errorKm: 5 }),
   ]);
-  assert.equal(content.deadlineLabel, '공고 종료');
+  assert.equal(content.deadlineLabel, '보호 중');
   assert.deepEqual(activeClasses(content), ['ended', 'vague']);
 });
 
@@ -64,6 +65,25 @@ test('묶인 핀은 공고 수만 표시하고 공고별 상태는 표시하지 
   assert.deepEqual(activeClasses(content), []);
 });
 
+test('실종 위치를 지정하면 검색 범위 안의 종료 임박을 묶인 핀에도 표시한다', () => {
+  const urgent = createRecord({ noticeEnd: '20261227' });
+  const farUrgent = createRecord({
+    noticeEnd: '20261227',
+    northKm: OUT_OF_RANGE_KM,
+  });
+  const describe = (records) =>
+    describeRecords(records, { state: { place: YEONNAM } });
+
+  const content = describe([urgent, farUrgent, createRecord()]);
+  assert.deepEqual(activeClasses(content), ['urgent']);
+  assert.equal(content.deadlineLabel, '');
+  assert.equal(
+    content.ariaLabel,
+    '예시동 인근 3마리 보기, 공고 종료 임박 1마리',
+  );
+  assert.deepEqual(activeClasses(describe([farUrgent, createRecord()])), []);
+});
+
 test('공고가 많이 모일수록 핀이 커진다', () => {
   const sizeOf = (count) =>
     describeRecords(Array.from({ length: count }, () => createRecord())).sizePx;
@@ -73,7 +93,7 @@ test('공고가 많이 모일수록 핀이 커진다', () => {
   assert.equal(sizeOf(100), 50);
 });
 
-test('묶인 공고의 응답을 표시하고, 문의 후보가 보류보다 앞선다', () => {
+test('묶인 공고의 응답을 표시하고, 우리 아이 후보가 보류보다 앞선다', () => {
   const [held, candidate] = [createRecord(), createRecord()];
   const classesFor = (verdicts) =>
     activeClasses(describeRecords([held, candidate], { state: { verdicts } }));
@@ -108,6 +128,15 @@ test('검색 범위 안에서 지난 방문 이후 등록된 공고만 신규로
   assert.deepEqual(classesFor(known), []);
   assert.deepEqual(classesFor(added), ['new']);
   assert.deepEqual(classesFor(outOfRange), ['outside']);
+});
+
+test('남은 기간을 적은 핀에는 신규를 표시하지 않고, 묶인 핀에는 함께 표시한다', () => {
+  const urgent = createRecord({ noticeEnd: '20261227' });
+  const state = { place: YEONNAM, knownNoticeIds: [] };
+  const classesFor = (records) =>
+    activeClasses(describeRecords(records, { state }));
+  assert.deepEqual(classesFor([urgent]), ['urgent']);
+  assert.deepEqual(classesFor([urgent, createRecord()]), ['urgent', 'new']);
 });
 
 test('상세 화면에 열린 공고의 원래 핀은 숨긴다', () => {

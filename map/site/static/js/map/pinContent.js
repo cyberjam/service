@@ -38,20 +38,32 @@ const describeSingle = (notice, selectedNotice) => {
   };
 };
 
-/** 공고마다 다른 상태는 묶인 핀에 표시하지 않는다 */
-const describeGroup = ({ representative, notices }) => ({
-  countLabel: formatNumber(notices.length),
-  deadlineLabel: '',
-  ariaLabel: `${representative.placeLabel} 인근 ${notices.length}마리 보기`,
-  classes: {
-    urgent: false,
-    ended: false,
-    vague: false,
-    covered: false,
-  },
-});
+/**
+ * 묶인 핀에는 공고마다 다른 상태 가운데 검색 범위 안의 종료 임박만 표시한다.
+ * 실종 위치를 지정하기 전에는 거의 모든 묶인 핀에 있어 구분하는 데 쓸모가 없다
+ */
+const describeGroup = ({ representative, notices }, { finder, hasPlace }) => {
+  const isUrgentNearby = (notice) =>
+    deadlineClasses(notice.deadline()).urgent && finder.isInside(notice);
+  const urgentCount = hasPlace ? notices.filter(isUrgentNearby).length : 0;
+  const summary = [
+    `${representative.placeLabel} 인근 ${notices.length}마리 보기`,
+    urgentCount > 0 && `공고 종료 임박 ${urgentCount}마리`,
+  ];
+  return {
+    countLabel: formatNumber(notices.length),
+    deadlineLabel: '',
+    ariaLabel: summary.filter(Boolean).join(', '),
+    classes: {
+      urgent: urgentCount > 0,
+      ended: false,
+      vague: false,
+      covered: false,
+    },
+  };
+};
 
-/** 묶인 공고 중 하나라도 해당하면 적용하는 CSS 클래스. 문의 후보가 보류보다 앞선다 */
+/** 묶인 공고 중 하나라도 해당하면 적용하는 CSS 클래스. 우리 아이 후보가 보류보다 앞선다 */
 const memberClasses = (notices, finder) => {
   const verdicts = new Set(notices.map((notice) => finder.verdictOf(notice)));
   const isCandidate = verdicts.has(VERDICT.CANDIDATE);
@@ -67,18 +79,23 @@ const memberClasses = (notices, finder) => {
 
 /**
  * @param {NoticeCluster} cluster
- * @param {{ finder: NoticeFinder, selectedNotice: ProtectedNotice|null }} context
- *   selectedNotice 는 상세 화면에 열린 공고
+ * @param {object} context
+ * @param {NoticeFinder} context.finder
+ * @param {ProtectedNotice|null} context.selectedNotice  상세 화면에 열린 공고
+ * @param {boolean} context.hasPlace  실종 위치를 지정했는지
  */
-export const describePin = (cluster, { finder, selectedNotice }) => {
+export const describePin = (cluster, context) => {
   const { representative, notices } = cluster;
   const content =
     notices.length === 1
-      ? describeSingle(representative, selectedNotice)
-      : describeGroup(cluster);
+      ? describeSingle(representative, context.selectedNotice)
+      : describeGroup(cluster, context);
+  const members = memberClasses(notices, context.finder);
+  // '신규'는 남은 기간과 같은 자리에 적으므로 남은 기간이 있으면 표시하지 않는다
+  const isNewShown = members.new && content.deadlineLabel === '';
   return {
     ...content,
     sizePx: pinSizeFor(notices.length),
-    classes: { ...content.classes, ...memberClasses(notices, finder) },
+    classes: { ...content.classes, ...members, new: isNewShown },
   };
 };

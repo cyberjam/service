@@ -21,7 +21,8 @@ map/
     models/                 얼굴 검출·분류 모델
   ref/                      지오코딩 기준 자료
   tools/                    기준 자료, 지도 바탕, 얼굴 분류 모델을 다시 만드는 도구
-  site/                     화면. index.html 과 static/(js, css, base 지도 바탕, vendor)
+  site/                     화면. index.html, 홈 화면에 추가할 때 쓰는 manifest.webmanifest 와 아이콘,
+                            static/(js, css, base 지도 바탕, vendor)
   tests/unit, tests/e2e     화면 코드의 단위 테스트와 브라우저 테스트
   dist/, .cache/            빌드 결과, 사진과 이전 빌드(저장소에 올리지 않음)
 ```

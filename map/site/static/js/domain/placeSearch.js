@@ -8,7 +8,7 @@ import { isDistrict } from './place.js';
 import { findReorganizedDistrict } from './placeAliases.js';
 import { parsePlaceQuery } from './placeQuery.js';
 
-export const MAX_RESULTS = 8;
+const MAX_RESULTS = 8;
 
 /** 이름을 나누거나 줄여서 검색할 때의 최소 글자 수 */
 const MIN_NAME_LENGTH = 2;
@@ -23,14 +23,36 @@ const PROVINCE_ONLY_QUESTION = '시·군·구 또는 동 이름까지 입력하�
 const ROAD_ADDRESS_QUESTION =
   '도로명 주소는 지원하지 않아요. 동·역 이름으로 검색하거나 아래에서 선택하세요.';
 
-const notFoundQuestion = ({ text, words }) => {
+/** 이 글자로 끝나면 건물이 아니라 지명을 입력한 것으로 본다 */
+const PLACE_NAME_ENDING = /[시군구읍면동리가역도]$/;
+
+const notFoundMessage = ({ text, words }) => {
   const quote = text.length > MAX_QUOTE_LENGTH ? words.at(-1) : text;
-  return `‘${quote}’ 검색 결과가 없어요. 유사한 지명에서 선택하세요.`;
+  return `‘${quote}’ 검색 결과가 없어요.`;
 };
+
+const notFoundQuestion = (query) =>
+  `${notFoundMessage(query)} 유사한 지명에서 선택하세요.`;
+
+/** 아파트나 학교 이름은 대개 앞 글자가 같은 먼 지역만 나오므로 무엇을 입력할지 함께 알려 준다 */
+const buildingQuestion = (query) =>
+  `${notFoundMessage(query)} 아래에 없으면 아파트·학교 이름 대신 동·역 이름으로 검색하세요(예: 정자동).`;
 
 const reorganizedQuestion = (formerName) => {
   const subject = withParticle(formerName, '은', '는');
   return `${subject} 행정구역이 개편됐어요. 해당 지역을 선택하세요.`;
+};
+
+/** '경기 오산시 중앙동' → '오산시' */
+const districtNameOf = ({ name }) => name.split(' ')[1];
+
+/** 목록에서 빠진 동명 지역 중 첫 번째를 찾는 검색어. '오산시 중앙동'. 빠진 곳이 없거나 시·군·구로 더 좁힐 수 없으면 '' */
+const findNarrowerExample = (places, matchedName) => {
+  const omitted = places[MAX_RESULTS];
+  if (!matchedName || !omitted?.isNamedSimilarly(matchedName)) return '';
+  const district = districtNameOf(omitted);
+  const canNarrow = places.some((place) => districtNameOf(place) !== district);
+  return canNarrow ? `${district} ${matchedName}` : '';
 };
 
 /**
@@ -39,12 +61,14 @@ const reorganizedQuestion = (formerName) => {
  * @property {string} matchedName  places 를 찾는 데 사용한 이름
  * @property {string} question  확실하지 않아 사용자의 선택이 필요할 때의 안내문
  * @property {string} message  선택한 뒤 표시할 알림
+ * @property {string} narrowerExample  동명 지역이 많아 places 에 다 담지 못했을 때, 좁혀서 검색할 예시
  */
-const createResult = (places, details = {}) => ({
+const createResult = (places, { matchedName = '', ...details } = {}) => ({
   places: places.slice(0, MAX_RESULTS),
-  matchedName: '',
+  matchedName,
   question: '',
   message: '',
+  narrowerExample: findNarrowerExample(places, matchedName),
   ...details,
 });
 
@@ -190,10 +214,13 @@ const suggestNamesakes = (placeIndex, query) => {
 /** 앞부분이 일치하는 이름을 제시한다. '광안리' → '광안동' */
 const suggestSimilarNames = (placeIndex, query) => {
   const [regions, name] = splitLast(query.standardWords);
+  const question = PLACE_NAME_ENDING.test(name)
+    ? notFoundQuestion(query)
+    : buildingQuestion(query);
   const lengths = countDown(name.length - 1, MIN_NAME_LENGTH);
   return firstResult(lengths, (length) => {
     const places = placeIndex.findByPrefix(name.slice(0, length), regions);
-    return createResultIfFound(places, { question: notFoundQuestion(query) });
+    return createResultIfFound(places, { question });
   });
 };
 

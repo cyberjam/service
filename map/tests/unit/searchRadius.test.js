@@ -71,8 +71,10 @@ test('시·군·구 검색은 지역 크기로 반경을 키우지 않는다', (
   assert.equal(radiusKm, 5);
 });
 
-test('수집 이후에 실종됐으면 전날 발견분이 멀리 있어도 넓히지 않는다', () => {
+test('실종 직후에는 멀리 있는 공고가 있어도 넓히지 않는다', () => {
   const record = createRecord({ northKm: 20, foundDay: TODAY });
-  assert.equal(choose([record], { lostDay: TODAY }).radiusKm, 30);
-  assert.equal(choose([record], { lostDay: '20261226' }).radiusKm, 5);
+  const radiusFor = (lostDay) => choose([record], { lostDay }).radiusKm;
+  assert.equal(radiusFor('20261223'), 30);
+  assert.equal(radiusFor('20261224'), 5);
+  assert.equal(radiusFor(TODAY), 5);
 });

@@ -3,12 +3,14 @@ import { test } from 'node:test';
 
 import { placeLabels } from '../../site/static/js/map/labelPlacement.js';
 
+const NO_SHIFT = [{ x: 0, y: 0 }];
+
 const createLabel = (overrides) => ({
   name: '연남동',
   x: 200,
   y: 200,
   width: 40,
-  shifts: [0, 20, -20, 36],
+  shifts: [0, 20, -20, 36].map((y) => ({ x: 0, y })),
   ...overrides,
 });
 
@@ -40,10 +42,39 @@ test('핀 사진을 피해 핀 아래로 옮긴다', () => {
   ]);
 });
 
+test('핀 위에 놓을 수 있는 이름도 빈자리가 있으면 핀을 피한다', () => {
+  const city = createLabel({ name: '수원시', canCoverPins: true });
+  assert.deepEqual(positions([city], [{ x: 200, y: 205 }]), [
+    ['수원시', 200, 220],
+  ]);
+});
+
+test('핀 위에 놓을 수 있는 이름은 빈자리가 없으면 사진 위에 남긴다', () => {
+  const pins = [{ x: 200, y: 225, isGroup: true }];
+  const town = createLabel({ shifts: NO_SHIFT });
+  const city = { ...town, name: '수원시', canCoverPins: true };
+  assert.deepEqual(positions([town, city], pins), [['수원시', 200, 200]]);
+});
+
+test('핀 위에 놓을 수 있는 이름도 핀에 적힌 글자는 가리지 않는다', () => {
+  const city = createLabel({
+    name: '수원시',
+    shifts: NO_SHIFT,
+    canCoverPins: true,
+  });
+  const isPlacedOn = (pin) => placeLabels([city], [pin]).length === 1;
+  const overCount = { x: 200, y: 250 };
+  const overDeadline = { x: 200, y: 210 };
+  assert.equal(isPlacedOn({ ...overCount, isGroup: true }), false);
+  assert.equal(isPlacedOn({ ...overCount, isGroup: false }), true);
+  assert.equal(isPlacedOn({ ...overDeadline, isGroup: true }), true);
+  assert.equal(isPlacedOn({ ...overDeadline, isGroup: false }), false);
+});
+
 test('옮길 수 없는 이름은 자리가 없으면 뺀다', () => {
   const station = createLabel({
     name: '홍대입구역',
-    shifts: [0],
+    shifts: NO_SHIFT,
     hasDot: true,
   });
   assert.deepEqual(positions([createLabel(), station]), [['연남동', 200, 200]]);
@@ -52,7 +83,7 @@ test('옮길 수 없는 이름은 자리가 없으면 뺀다', () => {
 test('역 이름은 점 오른쪽 자리를 차지한다', () => {
   const station = createLabel({
     name: '홍대입구역',
-    shifts: [0],
+    shifts: NO_SHIFT,
     hasDot: true,
   });
   const onLeft = createLabel({ name: '연희동', x: 160 });
@@ -71,4 +102,10 @@ test('가까이 있는 같은 이름은 한 번만 표시한다', () => {
     ['연남동', 200, 200],
     ['연남동', 700, 200],
   ]);
+});
+
+test('시·도와 이름이 같은 시도 가까이에 다시 표시하지 않는다', () => {
+  const province = createLabel({ name: '세종' });
+  const city = createLabel({ name: '세종시', x: 300 });
+  assert.deepEqual(positions([province, city]), [['세종', 200, 200]]);
 });

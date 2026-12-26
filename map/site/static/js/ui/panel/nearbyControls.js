@@ -2,7 +2,7 @@ import { LARGEST_RADIUS_KM, RADIUS_STEPS_KM } from '../../config.js';
 import { ChoiceGroup } from './choiceGroup.js';
 import { LostDaySelect } from './lostDaySelect.js';
 import { SPECIES_CHOICES } from './speciesChoices.js';
-import { missingConditionText, reviewButtonLabel } from './statusText.js';
+import { missingConditionText, nextActions } from './statusText.js';
 
 /** 폭을 아끼려고 단위는 마지막 버튼에만 붙인다 */
 const RADIUS_CHOICES = RADIUS_STEPS_KM.map((radiusKm) => ({
@@ -19,9 +19,12 @@ export class NearbyControls {
 
   #question = document.getElementById('condition-question');
 
-  #guideButton = document.getElementById('guide-button');
+  #primaryButton = document.getElementById('primary-action');
 
-  #reviewButton = document.getElementById('review-button');
+  #secondaryButton = document.getElementById('secondary-action');
+
+  /** 지금 버튼에 연결된 동작. nextActions 의 결과 */
+  #actions;
 
   #speciesChoices;
 
@@ -42,8 +45,12 @@ export class NearbyControls {
       (radiusKm) => app.setRadius(radiusKm),
     );
     this.#lostDaySelect = new LostDaySelect(app);
-    this.#guideButton.addEventListener('click', () => app.openGuide());
-    this.#reviewButton.addEventListener('click', () => app.openNearby());
+    this.#primaryButton.addEventListener('click', () =>
+      this.#run(this.#actions.primary),
+    );
+    this.#secondaryButton.addEventListener('click', () =>
+      this.#run(this.#actions.secondary),
+    );
   }
 
   hide() {
@@ -58,9 +65,20 @@ export class NearbyControls {
     this.#speciesChoices.render(state.species);
     this.#radiusChoices.render(state.radiusKm);
     this.#lostDaySelect.render();
-    this.#reviewButton.textContent = reviewButtonLabel(nearby);
-    // 확인할 공고가 없으면 reviewButton 이 대응 방법을 연다
-    this.#guideButton.hidden = nearby.unansweredCount === 0;
+    this.#renderActions(nextActions(nearby));
+  }
+
+  #renderActions(actions) {
+    const { primary, secondary } = actions;
+    this.#actions = actions;
+    this.#primaryButton.textContent = primary.label;
+    this.#secondaryButton.hidden = secondary === null;
+    this.#secondaryButton.textContent = secondary?.label ?? '';
+  }
+
+  #run({ opensGuide }) {
+    if (opensGuide) this.#app.openGuide();
+    else this.#app.openNearby();
   }
 
   #renderQuestion(question) {

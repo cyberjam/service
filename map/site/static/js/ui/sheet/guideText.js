@@ -1,5 +1,6 @@
 /** 대응 방법 화면의 제목과 안내 문장. 검색 상황(GuideSituation)을 받아 문장만 만든다 */
 import { withParticle } from '../../domain/korean.js';
+import { FIRST_REFRESH_TEXT } from '../../domain/refreshSchedule.js';
 import { STAGE } from './guideSituation.js';
 
 /** 체크리스트의 제목. 확인할 공고가 남았을 때는 화면 전체의 제목이 된다 */
@@ -12,26 +13,36 @@ const describeReviewed = (situation) => {
   const { area, animal, answeredCount, vagueAnsweredCount } = situation;
   return joinText(
     `${area} 내 ${animal} ${answeredCount}마리를 모두 확인했어요.`,
-    vagueAnsweredCount > 0 && `(위치 불명확 ${vagueAnsweredCount}마리 포함)`,
+    vagueAnsweredCount > 0 &&
+      `(정확한 위치를 모르는 ${vagueAnsweredCount}마리 포함)`,
   );
 };
 
-const describeNoResults = ({ area, animal, collectedText }) => {
+/** 실종일을 지정했으면 검색한 기간을 적는다. 그 전에 발견된 동물은 보호 중일 수 있다 */
+const describeNoResults = (situation) => {
+  const { area, animal, hasLostDay, searchStartText } = situation;
+  const range = hasLostDay
+    ? `${area} 내에 ${searchStartText} 이후 발견되어`
+    : `${area} 내`;
   const subject = withParticle(animal, '이', '가');
-  return `${area} 내 보호 중인 ${subject} 없어요. (${collectedText} 기준)`;
+  return `${range} 보호 중인 ${subject} 없어요. (${situation.collectedText} 기준)`;
 };
+
+const describeNotCollected = ({ isStale, collectedText }) =>
+  isStale
+    ? `${collectedText} 기준 데이터예요. 이후 공고는 다음 갱신 때 반영돼요.`
+    : `당일 공고는 ${FIRST_REFRESH_TEXT}부터 반영돼요. (${collectedText} 기준)`;
 
 /** 단계별 제목과 첫 문장 */
 const HEADLINES = {
   [STAGE.NOT_COLLECTED]: {
-    title: '공고 반영 전',
-    lead: ({ collectedText }) =>
-      `${collectedText} 기준 데이터예요. 이후 공고는 다음 갱신 때 반영돼요.`,
+    title: '실종일 공고는 아직 없어요',
+    lead: describeNotCollected,
   },
   [STAGE.UNANSWERED]: {
     title: GUIDE_TITLE,
     lead: ({ area, animal, unansweredCount }) =>
-      `${area} 내 미확인 ${animal} ${unansweredCount}마리가 있어요.`,
+      `${area} 안에 확인하지 않은 ${withParticle(animal, '이', '가')} ${unansweredCount}마리 있어요.`,
   },
   [STAGE.REVIEWED]: { title: '확인 완료', lead: describeReviewed },
   [STAGE.NO_RESULTS]: { title: '검색 결과 없음', lead: describeNoResults },
@@ -64,9 +75,9 @@ export const guideNotes = (situation) => {
   const { firstDayText, missingPeriod, collectedText } = situation;
   return [
     !situation.hasLostDay &&
-      `${firstDayText} 이후 발견분만 반영되어 있어요. 실종일이 그 이전이면 공식 사이트에서 조회하세요.`,
+      `${firstDayText} 이후에 발견된 동물만 있어요. 실종일이 그 이전이면 공식 사이트에서 조회하세요.`,
     missingPeriod &&
-      `${missingPeriod} 발견분은 데이터에 없어요. 해당 기간은 공식 사이트에서 반드시 조회하세요.`,
+      `${missingPeriod}에 발견된 동물은 데이터에 없어요. 공식 사이트에서 반드시 조회하세요.`,
     situation.isStale &&
       `갱신이 지연되고 있어요. ${collectedText} 이후 공고는 공식 사이트에서 확인하세요.`,
     describeNextStep(situation),

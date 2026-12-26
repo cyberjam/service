@@ -1,0 +1,21 @@
+{
+  "name": "구해줘 댕냥쓰",
+  "short_name": "구해줘 댕냥쓰",
+  "description": "전국 보호소의 유기동물 공고를 발견 위치에 표시하는 무료 지도",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#bfe4ea",
+  "theme_color": "#bfe4ea",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

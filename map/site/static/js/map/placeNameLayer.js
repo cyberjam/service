@@ -1,36 +1,19 @@
 /** 지명 레이어. 한 화면에 수백 개가 나오므로 요소를 만들지 않고 캔버스 한 장에 그린다 */
 import { mercatorX, mercatorY } from '../domain/geo.js';
+import { listCities } from './cityNames.js';
 import { DOT_TEXT_OFFSET, placeLabels } from './labelPlacement.js';
+import { isShownAt, LABEL_STYLE, priorityOf } from './labelStyles.js';
 import { L } from './leaflet.js';
 import { canvasPixelRatio } from './mapTheme.js';
 
-/** 핀이나 다른 이름과 겹칠 때 위아래로 옮겨 볼 거리. 역과 마을은 위치가 정확해야 해서 옮기지 않는다 */
-const AREA_SHIFTS = [0, 20, -20, 36];
-const NO_SHIFT = [0];
-
-const PROVINCE = { font: '700 16px', maxZoom: 8.7, shifts: AREA_SHIFTS };
-const DISTRICT = {
-  font: '600 13.5px',
-  minZoom: 8,
-  maxZoom: 12.3,
-  shifts: AREA_SHIFTS,
-};
-const TOWN = { font: '500 12.5px', minZoom: 11, shifts: AREA_SHIFTS };
-const STATION = {
-  font: '500 12px',
-  minZoom: 12.5,
-  shifts: NO_SHIFT,
-  hasDot: true,
-};
-const VILLAGE = {
-  font: '500 12px',
-  minZoom: 12.9,
-  shifts: NO_SHIFT,
-  opacity: 0.8,
-};
-
-/** 자료에 적힌 종류 번호의 순서. 앞에 있는 종류가 먼저 자리를 차지한다 */
-const KINDS = [PROVINCE, DISTRICT, TOWN, STATION, VILLAGE];
+/** 자료에 적힌 종류 번호의 순서 */
+const KINDS = [
+  LABEL_STYLE.PROVINCE,
+  LABEL_STYLE.DISTRICT,
+  LABEL_STYLE.TOWN,
+  LABEL_STYLE.STATION,
+  LABEL_STYLE.VILLAGE,
+];
 
 /** 드래그하는 동안 가장자리에도 지명이 보이게 화면보다 사방으로 30% 넓게 그린다 */
 const CANVAS_PADDING = 0.3;
@@ -41,24 +24,37 @@ const HALO_WIDTH = 3.5;
 const DOT_RADIUS = 3;
 
 /** 실종 반경(400)보다 위, 핀(600)보다 아래 */
-const PANE_Z_INDEX = 420;
+const BELOW_PINS = 420;
+/** 핀(600)보다 위, 떠오르는 사진(650)보다 아래 */
+const ABOVE_PINS = 620;
 
-/** 자료 한 줄: [이름, 경도, 위도, 종류 번호] */
-const toLabel = ([name, lng, lat, kind]) => ({
+const createLabel = ({ name, lng, lat }, style) => ({
   name,
   mapX: mercatorX(lng),
   mapY: mercatorY(lat),
-  kind,
+  style,
+  priority: priorityOf(style),
 });
+
+/** 자료 한 줄: [이름, 경도, 위도, 종류 번호] */
+const toLabel = ([name, lng, lat, kind]) =>
+  createLabel({ name, lng, lat }, KINDS[kind]);
+
+const createCityLabels = (labels, districts) => {
+  const { LARGE_CITY, CITY, TOWN } = LABEL_STYLE;
+  const towns = labels.filter(([, , , kind]) => KINDS[kind] === TOWN);
+  return listCities(towns, districts).map((city) =>
+    createLabel(city, city.isLarge ? LARGE_CITY : CITY),
+  );
+};
+
+const byPriority = (a, b) => a.priority - b.priority;
 
 /** 지도 좌표(0~1)를 캔버스 좌표로 바꾼다 */
 const locate = ({ mapX, mapY }, { worldSize, origin }) => ({
   x: mapX * worldSize - origin.x,
   y: mapY * worldSize - origin.y,
 });
-
-const isShownAt = (zoom, { minZoom = 0, maxZoom = Infinity }) =>
-  zoom >= minZoom && zoom < maxZoom;
 
 const isWithinReach = ({ x, y }, { width, height }) =>
   x >= -LABEL_REACH.x &&
@@ -69,35 +65,42 @@ const isWithinReach = ({ x, y }, { width, height }) =>
 export class PlaceNameLayer {
   #map;
 
+  #pane;
+
   #canvas;
 
   #context;
 
   #theme;
 
-  /** 종류 번호 순서로 정렬해 둔다 */
+  /** 먼저 자리를 차지할 순서로 정렬해 둔다 */
   #labels;
 
   #pinAnchors = [];
+
+  /** 핀 위에 적어도 되는 이름을 정하는 상황(labelStyles.js 의 Situation) */
+  #situation = null;
 
   #isZooming = false;
 
   /** 마지막으로 그린 조건. 비어 있으면 다음 redraw 에서 반드시 다시 그린다 */
   #drawnScene = '';
 
-  /** @param {{ map: L.Map, labels: Array[], theme: object }} options */
-  constructor({ map, labels, theme }) {
-    const pane = map.createPane('names');
-    pane.style.zIndex = PANE_Z_INDEX;
+  /** @param {{ map: L.Map, labels: Array[], districts: string[], theme: object }} options */
+  constructor({ map, labels, districts, theme }) {
     this.#map = map;
+    this.#pane = map.createPane('names');
     this.#canvas = L.DomUtil.create(
       'canvas',
       'names-canvas leaflet-zoom-hide',
-      pane,
+      this.#pane,
     );
     this.#context = this.#canvas.getContext('2d');
     this.#theme = theme;
-    this.#labels = labels.map(toLabel);
+    this.#labels = [
+      ...labels.map(toLabel),
+      ...createCityLabels(labels, districts),
+    ].sort(byPriority);
     // 지도 위치가 정해져 처음 render 할 때까지 숨긴다
     this.#canvas.hidden = true;
     this.#hideWhileZooming();
@@ -112,16 +115,18 @@ export class PlaceNameLayer {
 
   /** 상세 지도와 함께 받은 역과 마을 이름을 더한다 */
   addLabels(labels) {
-    this.#labels = [...this.#labels, ...labels.map(toLabel)].sort(
-      (a, b) => a.kind - b.kind,
-    );
+    this.#labels = [...this.#labels, ...labels.map(toLabel)].sort(byPriority);
     this.#drawnScene = '';
     this.redraw();
   }
 
-  /** @param {{ mapX: number, mapY: number }[]} pinAnchors  핀 위치. 핀에 가리지 않게 그린다 */
-  render(pinAnchors) {
+  /**
+   * @param {{ mapX: number, mapY: number, isGroup: boolean }[]} pinAnchors  핀의 위치와 묶인 핀인지
+   * @param {{ hasPlace: boolean, isSheetOpen: boolean }} situation  labelStyles.js 의 Situation
+   */
+  render(pinAnchors, situation) {
     this.#pinAnchors = pinAnchors;
+    this.#situation = situation;
     if (this.#isZooming) return;
     this.#canvas.hidden = false;
     this.redraw();
@@ -131,8 +136,11 @@ export class PlaceNameLayer {
   redraw() {
     if (this.#canvas.hidden) return;
     const view = this.#readView();
-    const pins = this.#pinAnchors.map((anchor) => locate(anchor, view));
-    const scene = JSON.stringify([view, pins]);
+    const pins = this.#pinAnchors.map((anchor) => ({
+      ...locate(anchor, view),
+      isGroup: anchor.isGroup,
+    }));
+    const scene = JSON.stringify([view, pins, this.#situation]);
     if (scene === this.#drawnScene) return;
     this.#drawnScene = scene;
     this.#draw(view, pins);
@@ -164,6 +172,8 @@ export class PlaceNameLayer {
   #draw(view, pins) {
     this.#fitCanvas(view);
     const labels = this.#measureLabels(view);
+    const isAbovePins = labels.some(({ canCoverPins }) => canCoverPins);
+    this.#pane.style.zIndex = isAbovePins ? ABOVE_PINS : BELOW_PINS;
     placeLabels(labels, pins).forEach((label) => this.#drawLabel(label));
   }
 
@@ -186,12 +196,13 @@ export class PlaceNameLayer {
   /** 캔버스에 들어오는 이름에 모양, 위치, 글자 폭을 붙인다 */
   #measureLabels(view) {
     const isShown = (label) =>
-      isShownAt(view.zoom, KINDS[label.kind]) &&
+      isShownAt(view.zoom, label.style) &&
       isWithinReach(locate(label, view), view);
     return this.#labels.filter(isShown).map((label) => {
-      const style = KINDS[label.kind];
-      const width = this.#measureWidth(label.name, style.font);
-      return { ...style, ...locate(label, view), name: label.name, width };
+      const { name, style } = label;
+      const width = this.#measureWidth(name, style.font);
+      const canCoverPins = style.canCoverPins?.(this.#situation) ?? false;
+      return { ...style, ...locate(label, view), name, width, canCoverPins };
     });
   }
 

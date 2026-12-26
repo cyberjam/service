@@ -14,33 +14,43 @@
 const isLandscapePhone = ({ width, height }) => width >= 560 && height <= 520;
 export const isWide = ({ width, height }) => width >= 820 && height > 520;
 
-/** 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격 */
+/**
+ * 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격.
+ * 핀은 가리키는 위치보다 위에 그려지므로, 휴대폰에서 top 은 칩의 아래쪽 끝(118px)보다 크게 둔다.
+ */
 const COUNTRY_MARGIN = {
   wide: { panel: 24, vertical: 24, right: 40 },
+  landscape: { panel: 12, top: 150, maxTopRatio: 0.4, right: 70, bottom: 16 },
   phone: {
     panel: 18,
     side: 14,
-    top: 122,
+    top: 150,
     maxTopRatio: 0.3,
     maxBottomRatio: 0.3,
   },
 };
 const SEARCH_MARGIN = {
   wide: { panel: 24, vertical: 40, right: 60 },
+  landscape: { panel: 12, top: 128, maxTopRatio: 0.34, right: 70, bottom: 6 },
   phone: {
-    panel: 18,
+    panel: 4,
     side: 22,
-    top: 128,
-    maxTopRatio: 0.2,
-    maxBottomRatio: 0.42,
+    top: 132,
+    maxTopRatio: 0.22,
+    maxBottomRatio: 0.56,
   },
 };
-const LANDSCAPE_MARGIN = {
-  panel: 12,
-  top: 118,
-  maxTopRatio: 0.32,
-  right: 70,
-  bottom: 16,
+/** 나뉜 핀이 모두 보이게 핀의 높이와 폭의 절반을 더한다 */
+const PINS_MARGIN = {
+  wide: { panel: 48, vertical: 80, right: 84 },
+  landscape: { panel: 36, top: 184, maxTopRatio: 0.5, right: 94, bottom: 8 },
+  phone: {
+    panel: 8,
+    side: 46,
+    top: 184,
+    maxTopRatio: 0.34,
+    maxBottomRatio: 0.56,
+  },
 };
 
 const widePadding = ({ panelRight }, margin) => ({
@@ -73,7 +83,7 @@ const phonePadding = ({ height, panelTop }, margin) => {
 
 const createPadding = (screen, margin) => {
   if (isLandscapePhone(screen)) {
-    return landscapePadding(screen, LANDSCAPE_MARGIN);
+    return landscapePadding(screen, margin.landscape);
   }
   if (isWide(screen)) return widePadding(screen, margin.wide);
   return phonePadding(screen, margin.phone);
@@ -86,19 +96,55 @@ export const countryPadding = (screen) => createPadding(screen, COUNTRY_MARGIN);
 export const searchAreaPadding = (screen) =>
   createPadding(screen, SEARCH_MARGIN);
 
-/**
- * 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다.
- * @returns {[number, number]}
- */
-export const uncoveredCenter = (screen) => {
+/** 묶인 핀을 눌러 나눌 때의 여백 */
+export const pinsPadding = (screen) => createPadding(screen, PINS_MARGIN);
+
+/** 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다 */
+const uncoveredCenter = (screen) => {
   const {
     paddingTopLeft: [left, top],
     paddingBottomRight: [right, bottom],
   } = searchAreaPadding(screen);
-  return [
-    (left + screen.width - right) / 2,
-    (top + screen.height - bottom) / 2,
-  ];
+  return {
+    x: (left + screen.width - right) / 2,
+    y: (top + screen.height - bottom) / 2,
+  };
+};
+
+/** 실종 위치가 가운데에서 이만큼까지 벗어나도 그 주변을 보고 있는 것이다. 현황판을 접으면 가운데가 내려가 above 가 크다 */
+const NEAR_CENTER_PX = { side: 40, above: 140, below: 40 };
+
+/**
+ * 버튼으로 확대·축소할 때 제자리에 둘 점. 보통은 보이는 영역의 가운데다.
+ * 현황판을 접으면 그 가운데가 실종 위치보다 내려가, 확대할수록 실종 위치가 위로 밀려나 사라진다.
+ * 그래서 실종 위치가 가운데 근처에 있으면 그 위치를 기준으로 삼는다.
+ * @param {Screen} screen
+ * @param {{ x: number, y: number }|null} lostPoint  실종 위치의 화면 좌표. 지정하지 않았으면 null
+ */
+export const zoomAnchor = (screen, lostPoint) => {
+  const center = uncoveredCenter(screen);
+  if (!lostPoint) return center;
+  const drop = lostPoint.y - center.y;
+  const isNear =
+    Math.abs(lostPoint.x - center.x) < NEAR_CENTER_PX.side &&
+    drop > -NEAR_CENTER_PX.above &&
+    drop < NEAR_CENTER_PX.below;
+  return isNear ? lostPoint : center;
+};
+
+/** 키보드보다는 낮고, 주소창이 접히며 늘어나는 높이보다는 큰 값 */
+const KEYBOARD_MIN_HEIGHT = 150;
+
+/**
+ * 창 크기가 바뀌어 지도를 맞춘 자리가 어긋났는지. 휴대폰을 돌리면 현황판의 자리가 달라지고,
+ * 키보드가 올라온 채 맞춘 지도는 키보드가 내려가면 어긋난다. 그 밖에 높이만 바뀐 것은 무시한다.
+ * @param {{ fitted: Size, before: Size, now: Size }} sizes  맞출 때, 바뀌기 전, 지금의 { x, y }
+ */
+export const isFitOutdated = ({ fitted, before, now }) => {
+  const isTurned = before.x !== now.x;
+  const isKeyboardClosed =
+    fitted.x === now.x && now.y - fitted.y > KEYBOARD_MIN_HEIGHT;
+  return isTurned || isKeyboardClosed;
 };
 
 /** 휴대폰에서 검색창 아래쪽 끝 */

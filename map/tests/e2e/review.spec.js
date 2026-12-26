@@ -82,11 +82,30 @@ test('카드를 연 채 뒤로 가면 사이트를 떠나지 않고 카드만 �
   await expect(map.title).toContainText(CROWDED_TOWN);
 });
 
-test('카드를 닫은 뒤 뒤로 가면 이전 페이지로 돌아간다', async ({
+test('크게 본 사진에서 뒤로 가면 사진만 닫고, 한 번 더 가면 카드를 닫는다', async ({
   map,
   page,
 }) => {
   await map.startReview();
+  const enlarge = map.sheet.getByRole('button', { name: /사진 크게 보기$/ });
+  await enlarge.first().click();
+  await expect(enlarge).toHaveCount(0);
+  await page.goBack();
+  await expect(enlarge.first()).toBeVisible();
+  await expect(map.sheet).toBeVisible();
+  await page.goBack();
+  await expect(map.sheet).toBeHidden();
+  await expect(map.title).toContainText(CROWDED_TOWN);
+});
+
+test('카드와 사진을 닫은 뒤 뒤로 가면 이전 페이지로 돌아간다', async ({
+  map,
+  page,
+}) => {
+  await map.startReview();
+  const photo = map.sheet.getByRole('button', { name: /사진 크게 보기$/ });
+  await photo.first().click();
+  await page.keyboard.press('Escape');
   await map.closeSheet();
   await page.evaluate(() => window.history.back());
   await page.waitForURL('about:blank');
@@ -108,7 +127,7 @@ test('카드를 다시 열고 뒤로 가도 그사이 바꾼 조건은 남는다
   await expect(map.toast).toBeHidden();
 });
 
-test('아니에요로 응답한 공고는 지도에서 빠지고 복원할 수 있다', async ({
+test('아니에요로 응답한 공고는 지도에서 빠지고 제외를 취소할 수 있다', async ({
   map,
   page,
 }) => {
@@ -117,9 +136,11 @@ test('아니에요로 응답한 공고는 지도에서 빠지고 복원할 수 �
   await map.answer('우리 아이 아니에요');
   await expect(map.sheetTitle).toContainText('2 /');
   await map.closeSheet();
-  await expect(map.count).toHaveText(`${count - 1}마리`);
+  await expect(map.count).toHaveText(`${count - 1}마리 남음`);
 
-  await page.getByRole('button', { name: '제외한 1마리 복원' }).click();
+  await page.getByRole('button', { name: '제외 1마리' }).click();
+  await map.answer('제외 취소');
+  await map.closeSheet();
   await expect(map.count).toHaveText(`${count}마리`);
 });
 
@@ -151,7 +172,34 @@ test('같아요로 응답하면 전화할 때 필요한 정보를 안내한다',
 
   await map.closeSheet();
   await expect(
-    page.getByRole('button', { name: '문의 후보 1마리' }),
+    page.getByRole('button', { name: '우리 아이 후보 1마리' }),
+  ).toBeVisible();
+});
+
+test('마지막 후보에서 같은 자리를 다시 눌러도 후보로 남는다', async ({
+  map,
+  page,
+}) => {
+  const footer = page.locator('.sheet-footer');
+  const nextButton = footer.getByRole('button', { name: '다음 공고' });
+  const showNext = async () => {
+    await map.waitForDoubleTapGuard();
+    await nextButton.click();
+  };
+  await map.startReview();
+  await map.answer('우리 아이 같아요');
+  await showNext();
+  await map.answer('우리 아이 같아요');
+  await map.closeSheet();
+
+  await page.getByRole('button', { name: '우리 아이 후보 2마리' }).click();
+  await showNext();
+  await expect(map.sheetTitle).toContainText('우리 아이 후보 2 / 2');
+  await map.waitForDoubleTapGuard();
+  await footer.getByRole('button', { name: '마치기' }).click();
+  await expect(map.sheet).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: '우리 아이 후보 2마리' }),
   ).toBeVisible();
 });
 

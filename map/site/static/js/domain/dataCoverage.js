@@ -34,15 +34,11 @@ export class DataCoverage {
     return hoursSince(this.#meta.collectedAt) > STALE_AFTER_HOURS;
   }
 
-  /** 실종일이 수집 범위보다 이르면 공고를 볼 수 없는 기간. 없으면 '' */
+  /** 실종일이 수집 범위보다 이르면 데이터에 없는 기간('11월 24일 이전'). 없으면 '' */
   get missingPeriod() {
     const { firstDay } = this.#meta;
     if (!this.#lostDay || this.#lostDay >= firstDay) return '';
-    const lastMissingDay = addDays(firstDay, -1);
-    const start = formatMonthDay(this.#lostDay);
-    return this.#lostDay === lastMissingDay
-      ? start
-      : `${start}~${formatMonthDay(lastMissingDay)}`;
+    return `${formatMonthDay(addDays(firstDay, -1))} 이전`;
   }
 
   /** 마지막 수집일보다 나중에 실종된 경우. 아직 공고가 있을 수 없다 */

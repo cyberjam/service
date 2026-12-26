@@ -1,6 +1,8 @@
+import { holdResponse } from './support/holdResponse.js';
 import { CROWDED_TOWN, TOWN_WITH_CLOSED_NOTICE } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
 
+/** 추가 자료(보호 종료 공고, 공식 보호소 목록) */
 const MORE_RECORDS = '**/more.json';
 
 const openGuide = (page) =>
@@ -8,19 +10,6 @@ const openGuide = (page) =>
 
 const callLink = (map) =>
   map.sheet.getByRole('link', { name: /전화 걸기$/ }).first();
-
-/** 추가 자료(보호 종료 공고, 공식 보호소 목록)의 응답을 돌려준 함수를 부를 때까지 미룬다 */
-const holdMoreRecords = async (page) => {
-  let release;
-  const released = new Promise((resolve) => {
-    release = resolve;
-  });
-  await page.route(MORE_RECORDS, async (route) => {
-    await released;
-    await route.continue();
-  });
-  return release;
-};
 
 test('미확인 공고가 남았으면 확인하면서 순서대로 대응하도록 안내한다', async ({
   map,
@@ -57,11 +46,26 @@ test.describe('작은 휴대폰', () => {
   });
 });
 
+test('보호소가 전화를 받지 않으면 걸 지역 민원 전화를 버튼으로 안내한다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  await openGuide(page);
+  await expect(map.sheet).toContainText('전화를 안 받으면');
+  const officeNumber = map.sheet
+    .getByRole('link', { name: '서울 민원 전화 02-120' })
+    .first();
+  await expect(officeNumber).toHaveAttribute('href', 'tel:02120');
+  const { height } = await officeNumber.boundingBox();
+  expect(height).toBeGreaterThanOrEqual(44);
+});
+
 test('추가 자료가 늦으면 먼저 받은 공고로 보호소를 안내한다', async ({
   map,
   page,
 }) => {
-  await holdMoreRecords(page);
+  await holdResponse(page, MORE_RECORDS);
   await map.searchPlace(CROWDED_TOWN);
   await openGuide(page);
   await expect(map.sheet).toContainText('연락처 조회 중');
@@ -72,7 +76,7 @@ test('추가 자료를 받는 동안 닫고 실종 위치를 초기화해도 오
   map,
   page,
 }) => {
-  const releaseMoreRecords = await holdMoreRecords(page);
+  const releaseMoreRecords = await holdResponse(page, MORE_RECORDS);
   await map.searchPlace(CROWDED_TOWN);
   await openGuide(page);
   await map.closeSheet();

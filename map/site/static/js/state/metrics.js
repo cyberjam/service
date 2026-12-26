@@ -7,7 +7,7 @@ export const EVENTS = {
   ACTIVE_USER: 'active-user',
   REVIEW_DONE: 'review-done',
   CANDIDATE: 'candidate',
-  /** 후보 공고를 보호 중인 보호소에 전화 */
+  /** 공고 카드나 지도에서 빠진 공고에서 그 공고의 보호소에 전화 */
   CALL: 'call',
   /** 대응 방법 화면에서 관할 보호소에 전화 */
   CALL_SHELTER: 'call-shelter',

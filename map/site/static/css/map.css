@@ -58,6 +58,10 @@
   visibility: inherit;
 }
 
+.leaflet-touch-drag {
+  touch-action: pinch-zoom;
+}
+
 .leaflet-touch-drag.leaflet-touch-zoom {
   touch-action: none;
 }
@@ -211,7 +215,7 @@
   text-align: center;
 }
 
-/* 왼쪽 위: 응답 표시. ? 는 보류, ✓ 는 문의 후보 */
+/* 왼쪽 위: 응답 표시. ? 는 보류, ✓ 는 우리 아이 후보 */
 .pin.held::after,
 .pin.candidate::after {
   position: absolute;
@@ -241,7 +245,7 @@
 
 /* 아래: 공고 종료까지 남은 기간 */
 .pin em,
-.pin.new:not(.urgent, .ended, .held, .candidate)::after {
+.pin.new:not(.held, .candidate)::after {
   position: absolute;
   bottom: -5px;
   left: 50%;
@@ -268,8 +272,8 @@
   line-height: 19px;
 }
 
-/* 지난 방문 이후 등록된 공고. 종료 임박이나 응답 표시가 있으면 그쪽을 우선한다 */
-.pin.new:not(.urgent, .ended, .held, .candidate)::after {
+/* 지난 방문 이후 등록된 공고. 응답 표시가 있으면 그쪽을 우선한다 */
+.pin.new:not(.held, .candidate)::after {
   content: '신규';
   background: var(--color-accent);
   color: var(--color-on-accent);

@@ -1,4 +1,5 @@
 import { button, element, externalLink, setChildren } from './dom.js';
+import { isHomeScreenApp, isInAppBrowser, isIos } from './homeScreen.js';
 import { icon } from './icons.js';
 import { createAboutSections } from './panel/aboutSections.js';
 
@@ -53,11 +54,16 @@ export class AboutDialog {
   }
 
   #createContent() {
+    const device = {
+      isIos: isIos(),
+      isHomeScreenApp: isHomeScreenApp(),
+      isInAppBrowser: isInAppBrowser(),
+    };
     return element(
       'div',
       'about',
       createHeader(() => this.#dialog.close()),
-      ...createAboutSections(this.#app).map(createSection),
+      ...createAboutSections(this.#app, device).map(createSection),
     );
   }
 }

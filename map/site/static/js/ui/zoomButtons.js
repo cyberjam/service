@@ -15,14 +15,12 @@ export class ZoomButtons {
 
   constructor(app) {
     this.#app = app;
-    this.#connect('zoom-in', () => app.mapView.zoomIn());
-    this.#connect('zoom-out', () => app.mapView.zoomOut());
+    this.#connect('zoom-in', () => app.mapView.zoomIn(app.state.place));
+    this.#connect('zoom-out', () => app.mapView.zoomOut(app.state.place));
   }
 
-  /** 재생 중에 확대하면 핀이 계속 바뀌어 보던 곳을 놓치므로 재생을 멈춘다 */
   #connect(id, zoom) {
     document.getElementById(id).addEventListener('click', () => {
-      this.#app.replay.pause();
       zoom();
       this.#hintPinch();
     });

@@ -3,6 +3,7 @@ import { formatMonthDay } from '../../domain/dates.js';
 import { formatNumber } from '../../domain/korean.js';
 import { URGENT_DAYS } from '../../domain/protectedNotice.js';
 import { REFRESH_SCHEDULE_TEXT } from '../../domain/refreshSchedule.js';
+import { KEEP_LINK_ADVICE } from '../homeScreen.js';
 
 const OPEN_STREET_MAP = {
   label: 'OpenStreetMap',
@@ -28,6 +29,39 @@ const SERVICE = {
     ),
     paragraph('정부·지자체·보호소와 무관한 비공식 서비스예요.'),
   ],
+};
+
+/** 홈 화면에서 열면 주소창이 없어 지도가 넓어진다 */
+const describeHomeScreen = ({ isIos }) => ({
+  title: '홈 화면에 추가',
+  paragraphs: [
+    paragraph(
+      '홈 화면에 추가하면 주소창 없이 앱처럼 넓은 화면으로 볼 수 있어요.',
+      isIos
+        ? '브라우저의 공유 버튼을 누르고 ‘홈 화면에 추가’를 선택하세요.'
+        : '브라우저 메뉴에서 ‘홈 화면에 추가’ 또는 ‘앱 설치’를 선택하세요.',
+    ),
+    isIos &&
+      paragraph(
+        '추가할 때의 실종 조건과 우리 아이 후보만 이어지고, 이후에는 홈 화면 앱에 따로 저장돼요.',
+      ),
+  ].filter(Boolean),
+});
+
+const KEEP_LINK = {
+  title: '다시 열기',
+  paragraphs: [
+    paragraph(
+      KEEP_LINK_ADVICE,
+      'Safari나 Chrome에서 열면 홈 화면에 추가할 수도 있어요.',
+    ),
+  ],
+};
+
+/** 다시 여는 방법. 이미 홈 화면에서 열었으면 안내하지 않는다 */
+const describeReopening = (device) => {
+  if (device.isHomeScreenApp) return [];
+  return [device.isInAppBrowser ? KEEP_LINK : describeHomeScreen(device)];
 };
 
 const describeFreshness = ({ collectedText, isStale }) =>
@@ -59,7 +93,7 @@ const describeSelection = (meta) => {
   return paragraph(
     `${firstDay} 이후 발견된 공고 ${totalCount}건 중 수집 시점에 보호 중인 동물은 ${protectedCount}마리예요.`,
     `여기서 ${exclusions}을 제외하고 ${shownCount}마리를 표시해요.`,
-    `${firstDay} 이전 발견분은 포함되지 않아요.`,
+    `${firstDay} 전에 발견된 동물은 포함되지 않아요.`,
   );
 };
 
@@ -95,11 +129,12 @@ const describeDeadline = ({ notices, meta }) => {
     paragraphs: [
       paragraph(
         '공고일부터 10일이 지나도 소유자를 알 수 없으면 지자체가 소유권을 취득할 수 있어요(동물보호법 제43조).',
-        '공고 기간이 남아 있어도 즉시 문의하세요.',
+        '공고 기간이 남아 있어도 바로 문의하세요.',
       ),
       paragraph(
         `공고 종료 후에도 보호 중인 동물이 ${endedCount}마리 있어요.`,
-        `빨간 핀은 ${URGENT_DAYS}일 이내 종료, 회색 핀은 종료된 공고예요.`,
+        `빨간 핀에는 ${URGENT_DAYS}일 이내에 공고가 종료되는 동물이 있어요.`,
+        '회색 핀은 공고가 종료됐지만 아직 보호 중인 동물이에요.',
       ),
     ],
   };
@@ -114,7 +149,7 @@ const describePhotos = (notices) => {
     paragraphs: [
       paragraph(
         `부상·질병이 심하게 노출된 ${coveredCount}마리의 사진은 가림 처리했어요.`,
-        `${missingCount}마리는 원본 서버에서 사진을 받지 못했어요.`,
+        `${missingCount}마리는 공공데이터에서 사진을 받지 못했어요. 공식 사이트에는 있을 수 있어요.`,
       ),
     ],
   };
@@ -126,7 +161,7 @@ const describePrivacy = ({ goatcounterCode }) => ({
   paragraphs: [
     paragraph(
       '실종 위치와 공고별 응답은 이 기기에만 저장해요.',
-      '공유 링크에는 실종 위치·날짜·종류·반경이 포함돼요.',
+      '공유 링크에는 실종 위치·날짜·종류·반경과 우리 아이 후보가 포함돼요.',
     ),
     paragraph(
       goatcounterCode &&
@@ -141,7 +176,7 @@ const describeContact = ({ contactUrl }) => ({
   paragraphs: [
     [
       '오류 제보, 개선 의견, 공고나 사진의 삭제 요청은 ',
-      { label: '문의 페이지', href: contactUrl },
+      { label: '문의 페이지(GitHub 로그인 필요)', href: contactUrl },
       '에 남겨 주세요. 문의 내용은 공개될 수 있으니 이름이나 전화번호는 적지 마세요.',
     ],
   ],
@@ -163,10 +198,15 @@ const SOURCES = {
 /**
  * 화면에 나열할 순서대로 구역을 만든다.
  * @param {{ catalog, coverage, buildInfo }} app
+ * @param {{ isIos: boolean, isHomeScreenApp: boolean, isInAppBrowser: boolean }} device
  * @returns {{ title: string, paragraphs: (string|{ label, href })[][] }[]}
  */
-export const createAboutSections = ({ catalog, coverage, buildInfo }) => [
+export const createAboutSections = (
+  { catalog, coverage, buildInfo },
+  device,
+) => [
   SERVICE,
+  ...describeReopening(device),
   describeData(catalog.meta, coverage),
   describeAccuracy(catalog.notices),
   describeDeadline(catalog),

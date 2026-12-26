@@ -22,5 +22,7 @@ export const createSituation = (changes) => ({
   firstDayText: '11월 25일',
   searchStartText: '12월 17일',
   collectedText: '12월 25일 09:17',
+  isInAppBrowser: false,
+  isHomeScreenApp: false,
   ...changes,
 });

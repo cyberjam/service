@@ -36,16 +36,32 @@ test('Escape 를 누르면 검색을 취소하고 지정된 위치를 다시 표
   await expect(map.resultList).toBeVisible();
   await map.searchInput.press('Escape');
   await expect(map.resultList).toBeHidden();
-  await expect(map.searchInput).toHaveValue('서울 마포구 연남동');
+  await expect(map.searchInput).toHaveValue('연남동 (서울 마포구)');
 });
 
 test('한글을 조합하는 중에는 결과가 없어도 입력이 멈춘 뒤에 안내한다', async ({
   map,
-  page,
 }) => {
   await map.searchInput.fill('연남동');
   await expect(map.searchResults.first()).toBeVisible();
   await compose(map.searchInput, '갸냐댜');
-  await expect(page.getByText('검색 중…')).toBeVisible();
-  await expect(page.getByText('검색 결과가 없어요')).toBeVisible();
+  await expect(map.resultList).toContainText('검색 중…');
+  await expect(map.resultList).toContainText('검색 결과가 없어요');
+});
+
+test('화면 낭독기에 검색 결과를 알리고, 선택하면 현황판 제목으로 포커스를 옮긴다', async ({
+  map,
+  page,
+}) => {
+  const announcement = page.getByRole('status').filter({ hasText: '검색' });
+  await map.searchInput.fill('없는지명');
+  await expect(announcement).toHaveText(/^검색 결과가 없어요/);
+  await map.searchInput.fill('중앙동');
+  await expect(announcement).toHaveText(/^검색 결과 8곳\. 더 있어요/);
+  await map.searchInput.fill('연남동');
+  await expect(announcement).toHaveText('검색 결과 1곳.');
+
+  await map.searchInput.press('Enter');
+  await expect(map.title).toBeFocused();
+  await expect(announcement).toHaveCount(0);
 });

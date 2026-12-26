@@ -1,7 +1,7 @@
 /** 지도의 공고 핀. 가까이 겹치는 공고는 한 핀에 모으고, 확대하면 나눈다 */
 import { prefersReducedMotion, setChildren } from '../ui/dom.js';
 import { L } from './leaflet.js';
-import { clusterNotices } from './noticeClusters.js';
+import { clusterBySearchArea } from './noticeClusters.js';
 import { createBubble, createSelectedMarker, Pin } from './pin.js';
 import { describePin } from './pinContent.js';
 
@@ -40,11 +40,12 @@ export class PinLayer {
     app.mapView.onZoomStart(() => setChildren(this.#bubblePane));
   }
 
-  /** 핀이 놓인 위치. 지명을 겹치지 않게 적을 때 쓴다 */
+  /** 핀이 놓인 위치와 여러 공고가 묶인 핀인지. 지명을 겹치지 않게 적을 때 쓴다 */
   get anchors() {
-    return [...this.#pins.values()].map(
-      ({ cluster }) => cluster.representative,
-    );
+    return [...this.#pins.values()].map(({ cluster }) => {
+      const { mapX, mapY } = cluster.representative;
+      return { mapX, mapY, isGroup: cluster.notices.length > 1 };
+    });
   }
 
   /**
@@ -96,7 +97,10 @@ export class PinLayer {
     const notices = finder
       .listed()
       .filter((notice) => replay.isVisible(notice));
-    return clusterNotices(notices, mapView.zoom).filter(({ representative }) =>
+    return clusterBySearchArea(notices, {
+      zoom: mapView.zoom,
+      isInside: (notice) => finder.isInside(notice),
+    }).filter(({ representative }) =>
       mapView.contains(representative, RENDER_PADDING),
     );
   }
@@ -131,8 +135,12 @@ export class PinLayer {
   }
 
   #updatePins(clusters) {
-    const { finder, sheet } = this.#app;
-    const context = { finder, selectedNotice: sheet.currentNotice };
+    const { finder, sheet, state } = this.#app;
+    const context = {
+      finder,
+      selectedNotice: sheet.currentNotice,
+      hasPlace: state.place !== null,
+    };
     clusters.forEach((cluster) =>
       this.#pinOf(cluster).show(cluster, describePin(cluster, context)),
     );
@@ -151,18 +159,13 @@ export class PinLayer {
       });
   }
 
-  /** 묶인 핀은 확대해서 나누고, 더 확대할 수 없으면 목록으로 연다 */
   #open(representative) {
     this.#app.replay.end();
     // 재생이 끝나면 같은 핀에 공고가 더 모이거나 핀이 없어질 수 있어 다시 찾는다
     const pin = this.#pins.get(representative.id);
     const notices = pin ? pin.cluster.notices : [representative];
-    if (notices.length === 1) {
-      this.#app.openNotice(representative);
-      return;
-    }
-    const isZooming = this.#app.mapView.zoomToFit(notices);
-    if (!isZooming) this.#app.openCluster(notices);
+    if (notices.length === 1) this.#app.openNotice(representative);
+    else this.#app.openCluster(notices);
   }
 
   #fadeOutSelection() {

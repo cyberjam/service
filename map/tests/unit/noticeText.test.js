@@ -4,16 +4,18 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
 import { PLACE_TYPE } from '../../site/static/js/domain/place.js';
 import {
+  afterPeriodNote,
   composeShareMessage,
   describeAnimal,
   describeDaysLeft,
+  describeDistance,
   describeFoundDay,
-  describeLocation,
+  describeLastNotice,
   describePeriod,
   describeRemark,
   foundDayNote,
-  periodNote,
   pinAccuracyNote,
+  reasonToCall,
 } from '../../site/static/js/ui/sheet/noticeText.js';
 import {
   createCatalog,
@@ -53,10 +55,21 @@ test('실종 위치나 실종일이 없으면 발견한 날짜를 그대로 알�
   );
 });
 
+test('실종일을 이전으로만 지정했으면 지난 일수를 알 수 없어 발견한 날짜를 알려 준다', () => {
+  const notice = createNotice({ foundDay: '20261210' });
+  const state = createState({
+    place: YEONNAM,
+    lostDay: '20261118',
+    isLostEarlier: true,
+  });
+  assert.equal(describeFoundDay(notice, state), '12월 10일 발견');
+  assert.equal(foundDayNote(notice, state), '');
+});
+
 test('전날 발견된 공고에만 포함한 이유를 덧붙인다', () => {
   const noteFor = (foundDay, lostDay = '20261220') =>
     foundDayNote(createNotice({ foundDay }), searchFrom(YEONNAM, lostDay));
-  assert.match(noteFor('20261219'), /전날 공고도 포함/);
+  assert.match(noteFor('20261219'), /실종 전날 공고도 보여 드려요/);
   assert.equal(noteFor('20261218'), '');
   assert.equal(noteFor('20261220'), '');
   assert.equal(noteFor('20261219', ''), '');
@@ -66,15 +79,15 @@ test('실종 위치에서의 거리는 지점으로 검색했을 때만 알려 �
   const describe = (notice, place) => {
     const state = searchFrom(place);
     const finder = new NoticeFinder(createCatalog([]), state);
-    return describeLocation(notice, { state, finder });
+    return describeDistance(notice, { state, finder });
   };
   const notice = createNotice({ northKm: 3 });
   const district = { ...YEONNAM, type: PLACE_TYPE.DISTRICT };
-  const vague = createNotice({ errorKm: 5 });
   assert.equal(describe(notice, YEONNAM), '약 3.0km');
-  assert.equal(describe(notice, district), '예시동 인근');
-  assert.equal(describe(notice, null), '예시동 인근');
-  assert.equal(describe(vague, YEONNAM), '예시동 (상세 위치 미상)');
+  assert.equal(describe(notice, district), '');
+  assert.equal(describe(notice, null), '');
+  const vague = createNotice({ errorKm: 5 });
+  assert.equal(describe(vague, YEONNAM), '정확한 위치 모름');
 });
 
 test('외형 정보는 값이 있는 항목만 잇는다', () => {
@@ -93,11 +106,13 @@ test('외형 정보는 값이 있는 항목만 잇는다', () => {
   assert.match(describeAnimal(newborn), /중성화 완료 · 생후 60일 미만/);
 });
 
-test('비공개 처리한 특이사항과 내용 없는 특이사항을 구분한다', () => {
+test('내용이 없는 특이사항은 빼고, 비공개 처리한 특이사항은 알려 준다', () => {
   const describe = (overrides) => describeRemark(createNotice(overrides));
   assert.equal(describe({ remark: '빨간 목줄' }), '빨간 목줄');
-  assert.equal(describe({ remark: '-' }), '기재 내용 없음');
-  assert.equal(describe({ remark: '' }), '기재 내용 없음');
+  assert.equal(describe({ remark: '목줄 없음' }), '목줄 없음');
+  ['', '-', '없음', '특이사항 없음.', '해당없음', '특징없슴'].forEach(
+    (remark) => assert.equal(describe({ remark }), '', remark),
+  );
   assert.match(describe({ isRemarkHidden: true }), /비공개 처리/);
 });
 
@@ -109,24 +124,39 @@ test('핀 위치가 실제 발견 장소와 다를 수 있으면 이유를 알�
   assert.match(noteFor({ errorKm: 0.3, isHandedOver: true }), /인계된 장소/);
 });
 
-test('공고 종료가 가까울수록 전화를 재촉한다', () => {
+test('공고 종료가 임박했거나 이미 종료됐으면 전화를 재촉한다', () => {
   const describe = (noticeEnd) => {
     const notice = createNotice({ noticeEnd });
-    return [describeDaysLeft(notice), periodNote(notice, TODAY)];
+    return [describeDaysLeft(notice), reasonToCall(notice, TODAY)];
   };
   assert.deepEqual(describe('20261228'), ['공고 기간 3일 남음', '']);
   assert.deepEqual(describe('20261227'), [
     '공고 기간 2일 남음',
-    '공고 종료가 임박했어요. 본인 반려동물로 보이면 즉시 전화하세요.',
+    '본인 반려동물로 보이면 바로 전화하세요.',
   ]);
   assert.deepEqual(describe('20261225'), [
     '공고 기간 오늘 종료',
-    '오늘 공고 기간이 종료돼요. 본인 반려동물로 보이면 즉시 전화하세요.',
+    '본인 반려동물로 보이면 바로 전화하세요.',
   ]);
   assert.deepEqual(describe('20261224'), [
-    '공고 종료 · 전화 문의',
-    '공고는 종료됐지만 12월 25일 기준 보호 중이에요. 바로 전화하세요.',
+    '공고 종료 · 아직 보호 중',
+    '12월 25일 기준 보호 중이에요. 바로 전화하세요.',
   ]);
+});
+
+test('입양 예정인 공고는 기간이 남아 있어도 전화를 재촉한다', () => {
+  const notice = createNotice({
+    noticeEnd: '20261230',
+    isAdoptionPending: true,
+  });
+  assert.match(reasonToCall(notice, TODAY), /^입양 예정으로 표기된 공고예요/);
+});
+
+test('공고 기간에 여유가 있으면 기간이 지난 뒤의 절차를 알려 준다', () => {
+  const noteFor = (noticeEnd) => afterPeriodNote(createNotice({ noticeEnd }));
+  assert.match(noteFor('20261228'), /기간이 지나면 입양될 수 있어요/);
+  assert.equal(noteFor('20261227'), '');
+  assert.equal(noteFor('20261224'), '');
 });
 
 test('공고 기간은 시작일과 종료일로 적는다', () => {
@@ -135,6 +165,14 @@ test('공고 기간은 시작일과 종료일로 적는다', () => {
     noticeEnd: '20270102',
   });
   assert.equal(describePeriod(notice), '12월 23일 ~ 1월 2일');
+});
+
+test('마지막 공고에서는 답하지 않은 공고가 남았는지 알려 준다', () => {
+  assert.equal(
+    describeLastNotice(3),
+    '마지막 공고예요. 답하지 않은 공고가 3건 있어요',
+  );
+  assert.equal(describeLastNotice(0), '마지막 공고예요');
 });
 
 test('공유 메시지에 공고를 찾는 데 필요한 정보를 모두 담는다', () => {

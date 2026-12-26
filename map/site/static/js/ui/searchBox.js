@@ -1,10 +1,10 @@
 import { loadBaseData } from '../data/loader.js';
+import { describePlace } from '../domain/place.js';
 import { PlaceIndex } from '../domain/placeIndex.js';
 import { normalizeText } from '../domain/placeQuery.js';
 import {
   hasDistantNamesake,
   isCertain,
-  MAX_RESULTS,
   NO_RESULT,
   searchPlaces,
 } from '../domain/placeSearch.js';
@@ -20,19 +20,15 @@ const CLOSE_DELAY_MS = 160;
 
 const hasMouse = window.matchMedia('(pointer: fine)').matches;
 const MAP_GUIDE = hasMouse
-  ? '지도를 오른쪽 클릭해 위치를 지정할 수도 있어요.'
-  : '지도를 길게 눌러 위치를 지정할 수도 있어요.';
-
-const NAMESAKES_HINT =
-  '동일한 지명이 여러 곳에 있어요. 해당 지역을 선택하세요.';
+  ? '지도를 확대한 뒤 오른쪽 클릭해 위치를 지정할 수도 있어요.'
+  : '지도를 확대한 뒤 길게 눌러 위치를 지정할 수도 있어요.';
 
 const HINT = {
   EMPTY: `동 또는 역 이름을 입력하세요. ${MAP_GUIDE}`,
   SEARCHING: '검색 중…',
   NOT_FOUND: `검색 결과가 없어요. 동 또는 역 이름으로 검색하세요(예: 연남동, 홍대입구역). ${MAP_GUIDE}`,
   LOAD_FAILED: `지명 데이터를 불러오지 못했어요. ${MAP_GUIDE}`,
-  NAMESAKES: NAMESAKES_HINT,
-  MANY_NAMESAKES: `${NAMESAKES_HINT} 목록에 없으면 시·군 이름을 함께 입력하세요.`,
+  NAMESAKES: '동일한 지명이 여러 곳에 있어요. 해당 지역을 선택하세요.',
 };
 
 /** 실종 위치 검색창. 일치하는 지명을 목록으로 제시하고, 선택한 곳을 실종 위치로 지정한다 */
@@ -42,6 +38,8 @@ export class SearchBox {
   #input = document.getElementById('search-input');
 
   #clearButton = document.getElementById('clear-place');
+
+  #panelTitle = document.getElementById('panel-title');
 
   #list;
 
@@ -71,9 +69,12 @@ export class SearchBox {
     this.#input.focus();
   }
 
-  /** 실종 위치가 바뀐 경우에만 입력창을 갱신해, 입력 중인 글자를 지우지 않는다 */
+  /** 실종 위치가 바뀐 경우에만 검색을 끝내고, 그 밖에는 입력 중인 글자를 지우지 않는다 */
   render() {
-    if (this.#app.state.place !== this.#renderedPlace) this.#showPlaceName();
+    if (this.#app.state.place !== this.#renderedPlace) {
+      this.#close();
+      this.#showPlaceName();
+    }
     this.#updateClearButton();
   }
 
@@ -96,9 +97,13 @@ export class SearchBox {
   /** 지정된 위치의 이름이 그대로 있으면 새 검색으로 보고 입력 안내를 표시한다 */
   #onFocus() {
     this.#app.replay.pause();
+    const { place } = this.#app.state;
+    // 일부만 고쳐도 검색할 수 있게 전체 이름으로 바꾼다
+    const isPlaceShown = place && this.#input.value === describePlace(place);
+    if (isPlaceShown) this.#input.value = place.name;
     this.#input.select();
     const text = this.#input.value;
-    this.#search(text === this.#app.state.place?.name ? '' : text);
+    this.#search(text === place?.name ? '' : text);
   }
 
   #onInput({ isComposing }) {
@@ -139,7 +144,7 @@ export class SearchBox {
   #showPlaceName() {
     const { place } = this.#app.state;
     this.#renderedPlace = place;
-    this.#input.value = place ? place.name : '';
+    this.#input.value = place ? describePlace(place) : '';
   }
 
   #updateClearButton() {
@@ -205,12 +210,15 @@ export class SearchBox {
     }, TYPING_PAUSE_MS);
   }
 
-  #hintFor({ places, question }, text) {
+  #hintFor({ places, question, narrowerExample }, text) {
     if (places.length === 0) return HINT.NOT_FOUND;
     if (question) return question;
-    if (this.#questionedName !== normalizeText(text)) return '';
-    const isFull = places.length === MAX_RESULTS;
-    return isFull ? HINT.MANY_NAMESAKES : HINT.NAMESAKES;
+    const isQuestioned = this.#questionedName === normalizeText(text);
+    if (!narrowerExample) return isQuestioned ? HINT.NAMESAKES : '';
+    const lead = isQuestioned
+      ? `${HINT.NAMESAKES} 목록에 없으면`
+      : '더 있어요.';
+    return `${lead} 시·군·구 이름을 함께 입력하세요(예: ${narrowerExample}).`;
   }
 
   #showHint(hint) {
@@ -260,11 +268,13 @@ export class SearchBox {
     );
   }
 
+  /** 입력창을 벗어나면 화면 낭독기가 읽던 자리를 잃으므로 결과가 적힌 현황판으로 포커스를 옮긴다 */
   #choose(place) {
     const { message } = this.#result;
     this.#close();
     this.#input.blur();
     this.#app.setPlace(place.toPlace());
+    this.#panelTitle.focus({ preventScroll: true });
     if (message) this.#app.toast(message);
   }
 }

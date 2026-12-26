@@ -18,6 +18,9 @@ import {
 } from './support/fixtures.js';
 import { createSituation } from './support/guideSituation.js';
 
+/** 홈 화면에서 열었는지 확인하는 브라우저 기능. Node 에는 없다 */
+globalThis.window = { matchMedia: () => ({ matches: false }) };
+
 beforeEach(freezeToday);
 afterEach(() => mock.timers.reset());
 
@@ -47,7 +50,6 @@ test('확인할 공고가 남았는지, 모두 확인했는지, 처음부터 없
   const reviewed = readFrom(records, { verdicts });
   assert.equal(reviewed.stage, STAGE.REVIEWED);
   assert.equal(reviewed.answeredCount, 2);
-  assert.equal(reviewed.vagueAnsweredCount, 1);
   assert.equal(hasReviewedAll(reviewed), true);
 
   const [firstRecord] = records;
@@ -59,6 +61,16 @@ test('확인할 공고가 남았는지, 모두 확인했는지, 처음부터 없
   const empty = readFrom([]);
   assert.equal(empty.stage, STAGE.NO_RESULTS);
   assert.equal(hasReviewedAll(empty), false);
+});
+
+test('위치 불명확 수는 카드의 표시와 맞게 반경 안의 공고도 센다', () => {
+  const records = [
+    createRecord(),
+    createRecord({ errorKm: 3 }),
+    createRecord({ northKm: 5.5, errorKm: 3 }),
+  ];
+  const verdicts = answerAll(records, VERDICT.REJECTED);
+  assert.equal(readFrom(records, { verdicts }).vagueAnsweredCount, 2);
 });
 
 test('마지막 수집 이후에 실종됐으면 공고 확인 여부와 무관하게 수집 전으로 본다', () => {
@@ -103,7 +115,7 @@ test('확인할 공고가 남았거나 더 넓혀도 공고가 없으면 반경�
   assert.equal(readFrom([near], { verdicts }).widerSearch, null);
 });
 
-test('실종 직후에는 주변 수색이 먼저지만 문의 후보가 있으면 연락이 먼저다', () => {
+test('실종 직후에는 주변 수색이 먼저지만 우리 아이 후보가 있으면 연락이 먼저다', () => {
   const record = createRecord({ foundDay: '20261225' });
   const lostDay = '20261225';
   const verdicts = answerAll([record], VERDICT.CANDIDATE);
@@ -118,11 +130,21 @@ test('실종 직후에는 주변 수색이 먼저지만 문의 후보가 있으�
   );
 });
 
-test('검색 시작일은 실종 전날이며 수집 범위를 벗어나지 않는다', () => {
+test('표시한 공고는 현황판과 같게 지도에서 빠진 공고까지 센다', () => {
+  const candidate = createRecord();
+  const { candidateCount, heldCount } = readFrom([candidate], {
+    verdicts: {
+      [candidate.id]: VERDICT.CANDIDATE,
+      '사라진 후보': VERDICT.CANDIDATE,
+      '사라진 보류': VERDICT.HELD,
+    },
+  });
+  assert.deepEqual([candidateCount, heldCount], [2, 1]);
+});
+
+test('실종일을 지정하면 그 전날부터, 지정하지 않으면 수집 범위의 첫날부터 검색한다', () => {
   const startOf = (lostDay) => readFrom([], { lostDay }).searchStartText;
   assert.equal(startOf('20261218'), '12월 17일');
-  assert.equal(startOf('20261125'), '11월 25일');
-  assert.equal(startOf('20261120'), '11월 25일');
   assert.equal(startOf(''), '11월 25일');
 });
 

@@ -2,8 +2,11 @@ import { expect } from '@playwright/test';
 
 import { addDays, today } from '../../../site/static/js/domain/dates.js';
 
-/** 카드가 나타난 직후의 누름은 두 번 누른 것으로 보고 무시된다(noticeCard.js) */
-const DOUBLE_TAP_GUARD_MS = 600;
+/** 렌더링이 끝난 뒤부터 0.8초를 재므로, 느린 컴퓨터에서도 지나가게 여유를 둔다 */
+const DOUBLE_TAP_GUARD_MS = 1200;
+
+/** 알림을 띄운 조작에서 이어진 클릭은 무시한다(toast.js) */
+const SAME_PRESS_MS = 350;
 
 /** 지도 화면에서 사용자가 하는 동작과 확인하는 내용 */
 export class MapPage {
@@ -15,10 +18,11 @@ export class MapPage {
     this.title = page.locator('#panel-title');
     this.status = page.locator('#panel-status');
     this.count = page.locator('#panel-count');
+    this.panelHandle = page.getByRole('button', { name: '안내 패널' });
     this.lostDaySelect = page.getByLabel('실종일', { exact: true });
     /** 상황에 따라 '공고 확인하기', '비슷한 순 보기', '신규 3마리 확인', '연락처·대응 방법' 으로 바뀐다 */
-    this.nextButton = page.locator('#review-button');
-    this.toast = page.getByRole('status');
+    this.nextButton = page.locator('#primary-action');
+    this.toast = page.locator('#toast');
     this.pins = page.locator('.pin');
     this.sheet = page.getByRole('region', { name: '공고 상세' });
     this.sheetTitle = this.sheet.getByRole('heading', { level: 2 });
@@ -51,10 +55,13 @@ export class MapPage {
     return this.page.getByRole('button', { name }).locator('.pin');
   }
 
-  /** 최근 2주 재생에서 가장 오래된 날짜로 옮긴다. 이때 지도에는 공고가 거의 없다 */
+  /** 최근 2주에서 가장 오래된 날짜를 골라 멈춘다. 이때 지도에는 공고가 거의 없다 */
   async showFirstDay() {
     await this.page.getByRole('button', { name: '최근 2주 공고 재생' }).click();
-    await this.page.getByRole('slider', { name: '날짜 선택' }).press('Home');
+    const days = this.page.getByRole('slider', { name: '날짜 선택' });
+    // 재생은 첫날부터 시작하므로 다른 날로 옮겼다가 돌아와야 멈춘다
+    await days.press('End');
+    await days.press('Home');
   }
 
   speciesButton(label) {
@@ -92,9 +99,14 @@ export class MapPage {
     await expect(this.sheet).toBeVisible();
   }
 
+  /** 화면이 바뀐 직후에 같은 자리를 누르면 두 번 탭한 것으로 보고 무시한다(doubleTapGuard.js) */
+  waitForDoubleTapGuard() {
+    return this.page.waitForTimeout(DOUBLE_TAP_GUARD_MS);
+  }
+
   /** @param {string} label  '우리 아이 아니에요', '보류', '우리 아이 같아요' */
   async answer(label) {
-    await this.page.waitForTimeout(DOUBLE_TAP_GUARD_MS);
+    await this.waitForDoubleTapGuard();
     await this.sheet.getByRole('button', { name: label, exact: true }).click();
   }
 
@@ -108,6 +120,13 @@ export class MapPage {
   async closeSheet() {
     await this.sheet.getByRole('button', { name: '닫기' }).click();
     await expect(this.sheet).toBeHidden();
+  }
+
+  /** 다른 곳을 눌러 알림을 지운다. 5초 뒤에 저절로 사라진 것과 구분한다 */
+  async dismissToast() {
+    await this.page.waitForTimeout(SAME_PRESS_MS);
+    await this.status.click();
+    await expect(this.toast).toBeHidden({ timeout: 1000 });
   }
 
   readClipboard() {

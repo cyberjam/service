@@ -1,6 +1,5 @@
 /** 카드의 사진 영역: 크게 보기, 사진이 없거나 가림 처리한 공고의 안내 */
 import { OFFICIAL_LINKS } from '../../config.js';
-import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 import {
   button,
   element,
@@ -9,35 +8,27 @@ import {
   setChildren,
 } from '../dom.js';
 import { icon } from '../icons.js';
-import { describeDaysLeft } from './noticeText.js';
+import { isPageZoomed } from '../pageZoom.js';
 import { createPhotoMessage } from './photoPage.js';
 import { PhotoRoll } from './photoRoll.js';
 
+const ZOOM_ICON_SIZE = 19;
 const CLOSE_ICON_SIZE = 22;
 
 const MISSING_PHOTO_MESSAGE = '사진을 받지 못한 공고예요.';
 const GRAPHIC_PHOTO_MESSAGE = '부상·질병이 노출된 사진이에요.';
 
-const DEADLINE_CLASS = {
-  [DEADLINE_LEVEL.ENDED]: 'ended',
-  [DEADLINE_LEVEL.URGENT]: 'urgent',
-  [DEADLINE_LEVEL.NORMAL]: '',
-};
-
-const createDeadlineLabel = (notice) => {
-  const { level } = notice.deadline();
-  const className = `deadline ${DEADLINE_CLASS[level]}`;
-  return element('span', className, describeDaysLeft(notice));
-};
+/** 사진을 누르면 커지거나 닫힌다는 표시 */
+const createMark = (className, iconName, size) =>
+  element('span', className, icon(iconName, size));
 
 export class PhotoViewer {
   #notice;
 
   #isRevealed;
 
-  #onReveal;
-
-  #phoneNumber;
+  /** 생성자의 options */
+  #options;
 
   /** 사진이 없거나 가려 둔 동안에는 null */
   #roll = null;
@@ -47,13 +38,14 @@ export class PhotoViewer {
    * @param {object} options
    * @param {boolean} options.isRevealed  가림 처리한 사진을 이미 보기로 했는지
    * @param {() => void} options.onReveal
+   * @param {() => void} options.onEnlarge
+   * @param {() => void} options.onShrink
    * @param {HTMLElement} options.phoneNumber  사진이 없을 때 안내할 보호소 전화 링크
    */
-  constructor(notice, { isRevealed, onReveal, phoneNumber }) {
+  constructor(notice, options) {
     this.#notice = notice;
-    this.#isRevealed = isRevealed;
-    this.#onReveal = onReveal;
-    this.#phoneNumber = phoneNumber;
+    this.#options = options;
+    this.#isRevealed = options.isRevealed;
     this.node = element('div', 'photo-viewer');
     this.node.addEventListener('click', (event) => this.#onClick(event));
     this.#render();
@@ -78,11 +70,7 @@ export class PhotoViewer {
   }
 
   #render() {
-    setChildren(
-      this.node,
-      ...this.#createContents(),
-      createDeadlineLabel(this.#notice),
-    );
+    setChildren(this.node, ...this.#createContents());
   }
 
   #createContents() {
@@ -102,16 +90,13 @@ export class PhotoViewer {
       '공식 사이트에서 사진 확인',
       OFFICIAL_LINKS.notice(this.#notice.id),
     );
-    return createPhotoMessage(
-      MISSING_PHOTO_MESSAGE,
-      officialLink,
-      this.#phoneNumber,
-    );
+    const { phoneNumber } = this.#options;
+    return createPhotoMessage(MISSING_PHOTO_MESSAGE, officialLink, phoneNumber);
   }
 
   #reveal() {
     this.#isRevealed = true;
-    this.#onReveal();
+    this.#options.onReveal();
     this.#render();
   }
 
@@ -121,12 +106,12 @@ export class PhotoViewer {
     );
     this.#roll.images.forEach((image) => this.#makeZoomable(image));
     this.#labelImages();
-    const closeMark = element(
-      'span',
-      'close-mark',
-      icon('close', CLOSE_ICON_SIZE),
-    );
-    return [this.#roll.node, closeMark, this.#roll.pageButton];
+    return [
+      this.#roll.node,
+      createMark('zoom-mark', 'zoomIn', ZOOM_ICON_SIZE),
+      createMark('close-mark', 'close', CLOSE_ICON_SIZE),
+      this.#roll.pageButton,
+    ];
   }
 
   /** 키보드로도 크게 볼 수 있게 사진에 버튼 역할을 준다 */
@@ -140,15 +125,19 @@ export class PhotoViewer {
     });
   }
 
+  /** 두 손가락으로 확대한 동안 사진에 닿은 손가락은 무시한다. 닫기 표시는 눌러서 닫을 수 있다 */
   #onClick({ target }) {
-    const isPhotoArea = this.#roll !== null && !target.closest('button');
-    if (isPhotoArea) this.#toggleSize();
+    if (this.#roll === null || target.closest('button')) return;
+    const isCloseMark = target.closest('.close-mark') !== null;
+    if (isCloseMark || !isPageZoomed()) this.#toggleSize();
   }
 
   #toggleSize() {
     this.node.classList.toggle('enlarged');
     this.#roll.realign();
     this.#labelImages();
+    if (this.isEnlarged) this.#options.onEnlarge();
+    else this.#options.onShrink();
   }
 
   #labelImages() {

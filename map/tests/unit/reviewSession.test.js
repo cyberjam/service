@@ -12,14 +12,14 @@ const { REJECTED, HELD, CANDIDATE } = VERDICT;
 
 /** 앱을 대신해 응답을 보관한다. verdicts 에 '2': HELD 처럼 순번별 응답을 넣어 시작한다 */
 class Review {
-  constructor(total, verdicts = {}) {
+  constructor(total, verdicts = {}, options = {}) {
     this.verdicts = { ...verdicts };
     const notices = Array.from({ length: total }, (_, id) => ({ id }));
-    this.session = new ReviewSession(
-      notices,
-      '거리순',
-      ({ id }) => this.verdicts[id],
-    );
+    this.session = new ReviewSession(notices, {
+      title: '거리순',
+      verdictOf: ({ id }) => this.verdicts[id],
+      ...options,
+    });
   }
 
   /** 응답을 기록하고 다음 공고로 넘어갔는지 돌려준다 */
@@ -38,6 +38,29 @@ test('목록의 첫 공고부터 확인한다', () => {
   assert.equal(session.total, 3);
   assert.equal(session.current.id, 0);
   assert.equal(session.canUndo, false);
+});
+
+test('이어서 볼 때도 앞쪽의 공고로 돌아갈 수 있다', () => {
+  const { session } = new Review(5, {}, { startIndex: 3 });
+  assert.equal(session.index, 3);
+  assert.equal(session.step(PREVIOUS), 2);
+  assert.equal(session.step(NEXT), 4);
+});
+
+test('맨 앞의 신규 공고를 보는 동안만 신규로 알린다', () => {
+  const { session } = new Review(4, {}, { newCount: 2 });
+  const isShowingNewAt = (index) => {
+    session.moveTo(index);
+    return session.isShowingNew;
+  };
+  assert.deepEqual([0, 1, 2].map(isShowingNewAt), [true, true, false]);
+});
+
+test('제외한 공고의 목록에서는 제외한 공고를 건너뛰지 않는다', () => {
+  const rejected = { 0: REJECTED, 1: REJECTED, 2: REJECTED };
+  const { session } = new Review(3, rejected, { isRejectedList: true });
+  assert.equal(session.step(NEXT), 1);
+  assert.equal(session.neighbors.length, 3);
 });
 
 test('응답 없이 넘길 때 제외한 공고를 건너뛴다', () => {
@@ -84,6 +107,21 @@ test('끝까지 갔으면 응답하지 않고 넘긴 공고로 돌아간다', ()
   review.session.moveTo(3);
   assert.equal(review.answer(REJECTED), true);
   assert.equal(review.session.index, 1);
+});
+
+test('답하지 않은 공고로 돌아온 뒤에는 이미 답한 공고를 다시 보여 주지 않는다', () => {
+  const review = new Review(4, { 2: HELD }, { startIndex: 3 });
+  const visited = [];
+  while (review.answer(HELD)) visited.push(review.session.index);
+  assert.deepEqual(visited, [0, 1]);
+});
+
+test('이동하기 전에 다음에 볼 공고를 알려 준다', () => {
+  const upcomingAt = (startIndex, verdicts) =>
+    new Review(3, verdicts, { startIndex }).session.upcoming?.id;
+  assert.equal(upcomingAt(0, { 1: CANDIDATE }), 1);
+  assert.equal(upcomingAt(2, { 0: HELD, 2: CANDIDATE }), 1);
+  assert.equal(upcomingAt(2, { 0: HELD, 1: CANDIDATE }), undefined);
 });
 
 test('모두 응답했으면 이동하지 않는다', () => {
@@ -134,4 +172,9 @@ test('썸네일은 현재 공고의 앞뒤 20건까지만 만든다', () => {
   assert.equal(indexes.length, 41);
   assert.equal(indexes[0], 30);
   assert.equal(indexes.at(-1), 70);
+});
+
+test('답하지 않은 공고의 수를 센다', () => {
+  const { session } = new Review(4, { 0: REJECTED, 2: HELD });
+  assert.equal(session.unansweredCount, 2);
 });
