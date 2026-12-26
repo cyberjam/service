@@ -95,6 +95,22 @@ animatedTest(
   },
 );
 
+animatedTest(
+  '묶음 핀을 누르면 여러 단계를 확대해도 움직임이 보인다',
+  async ({ map }) => {
+    // 적게 모인 핀일수록 나눌 때 많이 확대한다
+    const smallCluster = map.pins.filter({ hasText: /^[23]$/ }).first();
+    const isAnimated = await smallCluster.evaluate(async (pin) => {
+      pin.click();
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      return document.querySelector('.leaflet-zoom-anim') !== null;
+    });
+    expect(isAnimated).toBe(true);
+  },
+);
+
 animatedTest('확대되는 도중에도 지도를 끌 수 있다', async ({ map, page }) => {
   await map.searchPlace(CROWDED_TOWN);
   await page.waitForTimeout(ZOOM_SETTLE_MS);
