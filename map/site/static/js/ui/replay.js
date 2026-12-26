@@ -78,9 +78,9 @@ export class Replay {
     return this.#mode;
   }
 
-  /** 재생 중이면 true, 일시정지했으면 false */
-  get isPlaying() {
-    return this.#mode === REPLAY_MODE.PLAYBACK && this.#timer !== null;
+  /** 인트로나 재생으로 핀이 계속 바뀌는 중인지. 날짜를 골라 멈춰 있으면 false */
+  get isRunning() {
+    return this.#timer !== null;
   }
 
   get dayIndex() {
@@ -120,15 +120,10 @@ export class Replay {
     this.#refresh({ pop: false });
   }
 
-  /** 일시정지한 재생은 다음 날부터 잇고, 끝까지 봤으면 처음부터 다시 시작한다 */
-  togglePlayback() {
-    if (this.isPlaying) {
-      this.pause();
-      return;
-    }
-    if (this.#mode === REPLAY_MODE.INTRO) this.end();
-    const canResume = this.#mode === REPLAY_MODE.PLAYBACK && !this.#isLastDay;
-    this.#playDay(canResume ? this.#dayIndex + 1 : 0);
+  /** 최근 2주를 처음부터 재생한다 */
+  play() {
+    this.end();
+    this.#playDay(0);
   }
 
   /** 날짜 막대에서 고른 날로 옮기고 그대로 멈춘다 */
@@ -146,7 +141,7 @@ export class Replay {
       this.end();
       return;
     }
-    if (!this.isPlaying) return;
+    if (!this.isRunning) return;
     this.#cancelTimer();
     this.#app.statusPanel.render();
   }

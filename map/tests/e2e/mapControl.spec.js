@@ -84,6 +84,20 @@ test('묶인 핀을 누르면 나뉜 핀이 가리지 않게 확대하고, 뒤�
   expect(await distanceFrom(page, start)).toBeLessThan(ROUNDING);
 });
 
+test('휴대폰을 돌리면 실종 위치가 현황판에 가리지 않게 다시 맞춘다', async ({
+  map,
+  page,
+}) => {
+  const { width, height } = page.viewportSize();
+  await map.searchPlace(CROWDED_TOWN);
+  await page.setViewportSize({ width: height, height: width });
+
+  const panel = await page.locator('#status-panel').boundingBox();
+  await expect
+    .poll(async () => (await readMapPosition(page))[0])
+    .toBeGreaterThan(panel.x + panel.width);
+});
+
 test('핀을 눌러 연 카드는 그 공고만 보여 주고, 닫으면 보던 지도로 돌아간다', async ({
   map,
   page,
@@ -104,4 +118,23 @@ test('핀을 눌러 연 카드는 그 공고만 보여 주고, 닫으면 보던 
   await drag(page, { from: [200, 100], to: [120, 100] });
   await map.closeSheet();
   expect(await distanceFrom(page, start)).toBeGreaterThan(ROUNDING);
+});
+
+test('재생 중에 지도를 확대하면 모든 공고를 표시하고, 날짜를 골랐으면 전체 보기로 돌아간다', async ({
+  map,
+  page,
+}) => {
+  const totalCount = await map.readCount();
+  const days = page.getByRole('slider', { name: '날짜 선택' });
+  await page.getByRole('button', { name: '최근 2주 공고 재생' }).click();
+  await expect(days).toBeVisible();
+  await page.getByRole('button', { name: '지도 확대' }).click();
+  await expect(days).toBeHidden();
+  expect(await map.readCount()).toBe(totalCount);
+
+  await map.showFirstDay();
+  expect(await map.readCount()).toBeLessThan(totalCount);
+  await page.getByRole('button', { name: '전체 보기' }).click();
+  await expect(days).toBeHidden();
+  expect(await map.readCount()).toBe(totalCount);
 });

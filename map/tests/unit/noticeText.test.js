@@ -15,7 +15,7 @@ import {
   describeRemark,
   foundDayNote,
   pinAccuracyNote,
-  urgentNote,
+  reasonToCall,
 } from '../../site/static/js/ui/sheet/noticeText.js';
 import {
   createCatalog,
@@ -116,7 +116,7 @@ test('핀 위치가 실제 발견 장소와 다를 수 있으면 이유를 알�
 test('공고 종료가 임박했거나 이미 종료됐으면 전화를 재촉한다', () => {
   const describe = (noticeEnd) => {
     const notice = createNotice({ noticeEnd });
-    return [describeDaysLeft(notice), urgentNote(notice, TODAY)];
+    return [describeDaysLeft(notice), reasonToCall(notice, TODAY)];
   };
   assert.deepEqual(describe('20261228'), ['공고 기간 3일 남음', '']);
   assert.deepEqual(describe('20261227'), [
@@ -138,7 +138,7 @@ test('입양 예정인 공고는 기간이 남아 있어도 전화를 재촉한�
     noticeEnd: '20261230',
     isAdoptionPending: true,
   });
-  assert.match(urgentNote(notice, TODAY), /^입양 예정으로 표기된 공고예요/);
+  assert.match(reasonToCall(notice, TODAY), /^입양 예정으로 표기된 공고예요/);
 });
 
 test('공고 기간에 여유가 있으면 기간이 지난 뒤의 절차를 알려 준다', () => {

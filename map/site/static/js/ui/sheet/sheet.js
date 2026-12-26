@@ -3,7 +3,11 @@ import { DIRECTION, ReviewSession } from '../../domain/reviewSession.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, setChildren } from '../dom.js';
 import { icon } from '../icons.js';
-import { isPageZoomed, watchPageZoom } from '../pageZoom.js';
+import {
+  isPageZoomed,
+  keepZoomedTouchFromMap,
+  watchPageZoom,
+} from '../pageZoom.js';
 import { createPhoneNumber } from './callBox.js';
 import { DoubleTapGuard } from './doubleTapGuard.js';
 import { createGuide } from './guide.js';
@@ -92,7 +96,10 @@ export class Sheet {
       findSurface: (target) => this.#findPullSurface(target),
       onClose: () => this.#leave(),
     });
-    watchPageZoom((isZoomed) => node.classList.toggle('page-zoomed', isZoomed));
+    keepZoomedTouchFromMap(node);
+    watchPageZoom((isZoomed) =>
+      this.#root.classList.toggle('page-zoomed', isZoomed),
+    );
     window.addEventListener('keydown', (event) => this.#onKeyDown(event));
   }
 

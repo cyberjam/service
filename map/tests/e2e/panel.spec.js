@@ -53,7 +53,7 @@ test('접힌 현황판도 실종 위치를 지정하면 펼친다', async ({ map
   await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'true');
 });
 
-test('최근 2주를 재생하는 동안에는 지도를 움직여도 접지 않는다', async ({
+test('최근 2주에서 날짜를 골라 보는 동안에는 지도를 움직여도 접지 않는다', async ({
   map,
   page,
 }) => {

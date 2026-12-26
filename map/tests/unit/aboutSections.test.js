@@ -90,7 +90,7 @@ test('종료된 공고와 가린 사진, 없는 사진을 센다', () => {
   });
   const [, ended] = sections.get('공고 종료 후 절차');
   assert.match(ended, /보호 중인 동물이 1마리 있어요/);
-  assert.match(ended, /빨간 핀은 2일 이내에 공고가 종료되는 동물/);
+  assert.match(ended, /빨간 핀에는 2일 이내에 공고가 종료되는 동물이 있어요/);
   const [photos] = sections.get('사진');
   assert.match(photos, /노출된 1마리의 사진은 가림 처리/);
   assert.match(photos, /2마리는 공공데이터에서 사진을 받지 못했어요/);

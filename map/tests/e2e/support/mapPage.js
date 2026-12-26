@@ -52,10 +52,13 @@ export class MapPage {
     return this.page.getByRole('button', { name }).locator('.pin');
   }
 
-  /** 최근 2주 재생에서 가장 오래된 날짜로 옮긴다. 이때 지도에는 공고가 거의 없다 */
+  /** 최근 2주에서 가장 오래된 날짜를 골라 멈춘다. 이때 지도에는 공고가 거의 없다 */
   async showFirstDay() {
     await this.page.getByRole('button', { name: '최근 2주 공고 재생' }).click();
-    await this.page.getByRole('slider', { name: '날짜 선택' }).press('Home');
+    const days = this.page.getByRole('slider', { name: '날짜 선택' });
+    // 재생은 첫날부터 시작하므로 다른 날로 옮겼다가 돌아와야 멈춘다
+    await days.press('End');
+    await days.press('Home');
   }
 
   speciesButton(label) {

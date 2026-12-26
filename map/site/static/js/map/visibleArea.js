@@ -115,6 +115,21 @@ export const uncoveredCenter = (screen) => {
   ];
 };
 
+/** 키보드보다는 낮고, 주소창이 접히며 늘어나는 높이보다는 큰 값 */
+const KEYBOARD_MIN_HEIGHT = 150;
+
+/**
+ * 창 크기가 바뀌어 지도를 맞춘 자리가 어긋났는지. 휴대폰을 돌리면 현황판의 자리가 달라지고,
+ * 키보드가 올라온 채 맞춘 지도는 키보드가 내려가면 어긋난다. 그 밖에 높이만 바뀐 것은 무시한다.
+ * @param {{ fitted: Size, before: Size, now: Size }} sizes  맞출 때, 바뀌기 전, 지금의 { x, y }
+ */
+export const isFitOutdated = ({ fitted, before, now }) => {
+  const isTurned = before.x !== now.x;
+  const isKeyboardClosed =
+    fitted.x === now.x && now.y - fitted.y > KEYBOARD_MIN_HEIGHT;
+  return isTurned || isKeyboardClosed;
+};
+
 /** 휴대폰에서 검색창 아래쪽 끝 */
 const SEARCH_BAR_BOTTOM = 64;
 /** 핀은 가리키는 위치보다 위에 그려지므로, 가운데로 보이려면 그만큼 내려야 한다 */

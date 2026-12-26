@@ -6,12 +6,31 @@ import { REPLAY_MODE } from '../replayMode.js';
 
 const ICON_SIZE = 18;
 
+/** 재생 상태에 따라 한 버튼이 맡는 일 */
 const PLAY = {
   iconName: 'play',
   label: '최근 2주 공고',
   spokenLabel: '최근 2주 공고 재생',
+  onSelect: (replay) => replay.play(),
 };
-const STOP = { iconName: 'pause', label: '정지', spokenLabel: '정지' };
+const STOP = {
+  iconName: 'pause',
+  label: '정지',
+  spokenLabel: '정지',
+  onSelect: (replay) => replay.pause(),
+};
+/** 멈춘 날짜 뒤의 공고가 지도에 없으므로 모든 공고로 돌아갈 방법을 둔다 */
+const SHOW_ALL = {
+  iconName: 'paw',
+  label: '전체 보기',
+  spokenLabel: '전체 보기',
+  onSelect: (replay) => replay.end(),
+};
+
+const chooseAction = ({ mode, isRunning }) => {
+  if (mode !== REPLAY_MODE.PLAYBACK) return PLAY;
+  return isRunning ? STOP : SHOW_ALL;
+};
 
 /** 최근 2주 공고를 재생하는 버튼과 날짜 막대. 실종 위치를 지정하기 전에만 보인다 */
 export class ReplayControls {
@@ -28,7 +47,9 @@ export class ReplayControls {
 
   constructor(app) {
     this.#app = app;
-    this.#button.addEventListener('click', () => app.replay.togglePlayback());
+    this.#button.addEventListener('click', () =>
+      chooseAction(app.replay).onSelect(app.replay),
+    );
     this.#slider.addEventListener('input', () =>
       app.replay.seek(Number(this.#slider.value)),
     );
@@ -38,7 +59,7 @@ export class ReplayControls {
     const { replay } = this.#app;
     const isPlaybackOpen = replay.mode === REPLAY_MODE.PLAYBACK;
     this.#slider.hidden = !isPlaybackOpen;
-    this.#drawButton(replay.isPlaying ? STOP : PLAY);
+    this.#drawButton(chooseAction(replay));
     if (isPlaybackOpen) this.#renderSlider(replay);
   }
 

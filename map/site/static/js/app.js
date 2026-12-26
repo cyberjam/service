@@ -339,9 +339,14 @@ export class App {
 
   #connectMap() {
     this.mapView.onMoveEnd(() => this.renderPins());
+    this.mapView.onRefitNeeded(() => this.#fitMap());
     this.mapView.onBackgroundTap(() => this.closeSheet());
+    this.mapView.onPress(() => {
+      if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.end();
+    });
+    // 날짜를 골라 멈춘 상태에서는 그 날짜의 공고를 다른 곳에서도 볼 수 있게 둔다
     this.mapView.onUserMove(() => {
-      if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
+      if (this.replay.isRunning) this.replay.end();
     });
     this.mapView.onDragStart(() => this.statusPanel.fold());
     this.mapView.onLongPress((point) => this.#onLongPress(point));

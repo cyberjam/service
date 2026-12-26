@@ -63,7 +63,7 @@ export class StatusPanel {
     this.#publishHeight();
   }
 
-  /** 재생 중에는 날짜 막대를 계속 써야 하므로 접지 않는다 */
+  /** 날짜를 골라 보는 동안에는 날짜 막대를 계속 써야 하므로 접지 않는다 */
   fold() {
     if (this.#app.replay.mode !== REPLAY_MODE.PLAYBACK) this.#fold.fold();
   }

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   centerOffset,
   countryPadding,
+  isFitOutdated,
   pinsPadding,
   searchAreaPadding,
   uncoveredCenter,
@@ -114,5 +115,28 @@ test('공고 상세가 옆에 있으면 핀을 남은 폭의 가운데에 둔다
   assert.deepEqual(
     centerOffset({ ...LANDSCAPE_PHONE, sheetWidth: 350 }),
     [183, -30],
+  );
+});
+
+test('휴대폰을 돌리면 맞춘 자리가 어긋나고, 키보드와 주소창으로는 어긋나지 않는다', () => {
+  const portrait = { x: 390, y: 664 };
+  const isOutdatedAt = (now) =>
+    isFitOutdated({ fitted: portrait, before: portrait, now });
+  assert.equal(isOutdatedAt({ x: 844, y: 390 }), true);
+  assert.equal(isOutdatedAt({ x: 390, y: 364 }), false);
+  assert.equal(isOutdatedAt({ x: 390, y: 750 }), false);
+});
+
+test('키보드가 올라온 채 맞춘 자리는 키보드가 내려가면 어긋난다', () => {
+  const withKeyboard = { x: 390, y: 364 };
+  const halfClosed = { x: 390, y: 600 };
+  const closed = { x: 390, y: 664 };
+  assert.equal(
+    isFitOutdated({ fitted: withKeyboard, before: halfClosed, now: closed }),
+    true,
+  );
+  assert.equal(
+    isFitOutdated({ fitted: closed, before: withKeyboard, now: closed }),
+    false,
   );
 });

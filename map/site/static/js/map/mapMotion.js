@@ -50,18 +50,10 @@ export class MapMotion {
    * @param {{ animate?: boolean }} [motion]
    */
   moveTo(view, { animate = true } = {}) {
-    cancelAnimationFrame(this.#frameRequest);
-    if (!animate || prefersReducedMotion()) {
-      this.#go(view, { animate: false });
-      return;
-    }
-    this.#destination = view;
-    this.#frameRequest = requestAnimationFrame(() =>
-      this.#go(view, { animate: true }),
-    );
+    this.#request(view, { animate, ...SILENT_MOVE });
   }
 
-  /** 화면의 한 점이 제자리에 있도록 zoomChange 만큼 확대하거나 축소한다 */
+  /** 사용자가 버튼이나 더블 탭으로 확대·축소할 때. 화면의 한 점은 제자리에 있다 */
   zoomAround(point, zoomChange) {
     const { center, zoom } = this.view;
     const targetZoom = this.#limitZoom(zoom + zoomChange);
@@ -70,7 +62,11 @@ export class MapMotion {
     const distance = L.point(point).subtract(map.getSize().divideBy(2));
     const shift = distance.multiplyBy(1 - map.getZoomScale(zoom, targetZoom));
     const newCenter = map.project(center, zoom).add(shift);
-    this.moveTo({ center: map.unproject(newCenter, zoom), zoom: targetZoom });
+    const newView = {
+      center: map.unproject(newCenter, zoom),
+      zoom: targetZoom,
+    };
+    this.#request(newView, { animate: true });
   }
 
   #limitZoom(zoom) {
@@ -80,10 +76,21 @@ export class MapMotion {
     );
   }
 
-  #go(view, { animate }) {
+  /** @param {{ animate: boolean }} options  Leaflet 의 setView 에 전달한다 */
+  #request(view, options) {
+    cancelAnimationFrame(this.#frameRequest);
+    if (!options.animate || prefersReducedMotion()) {
+      this.#go(view, { ...options, animate: false });
+      return;
+    }
+    this.#destination = view;
+    this.#frameRequest = requestAnimationFrame(() => this.#go(view, options));
+  }
+
+  #go(view, options) {
     this.#skipZoomAnimation();
     this.#destination = view;
-    this.#map.setView(view.center, view.zoom, { animate, ...SILENT_MOVE });
+    this.#map.setView(view.center, view.zoom, options);
   }
 
   /** 확대되는 도중에 지도를 만져도 바로 끌거나 두 손가락으로 확대할 수 있게 한다 */
@@ -91,7 +98,7 @@ export class MapMotion {
     this.#skipZoomAnimation();
     if (this.view.zoom === this.#map.getZoom()) return;
     cancelAnimationFrame(this.#frameRequest);
-    this.#go(this.view, { animate: false });
+    this.#go(this.view, { animate: false, ...SILENT_MOVE });
   }
 
   #skipZoomAnimation() {

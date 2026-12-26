@@ -19,10 +19,8 @@ export class ZoomButtons {
     this.#connect('zoom-out', () => app.mapView.zoomOut());
   }
 
-  /** 재생 중에 확대하면 핀이 계속 바뀌어 보던 곳을 놓치므로 재생을 멈춘다 */
   #connect(id, zoom) {
     document.getElementById(id).addEventListener('click', () => {
-      this.#app.replay.pause();
       zoom();
       this.#hintPinch();
     });

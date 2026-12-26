@@ -1,6 +1,5 @@
 /** 지도 화면. 보이는 범위를 맞추고, 사용자가 지도를 조작하면 알린다 */
 import { METERS_PER_KM } from '../domain/geo.js';
-import { watchPageZoom } from '../ui/pageZoom.js';
 import { BaseMapLayer, MAX_ZOOM } from './baseMapLayer.js';
 import { DoubleTap } from './doubleTap.js';
 import { L } from './leaflet.js';
@@ -13,6 +12,7 @@ import { PlaceNameLayer } from './placeNameLayer.js';
 import {
   centerOffset,
   countryPadding,
+  isFitOutdated,
   pinsPadding,
   searchAreaPadding,
   uncoveredCenter,
@@ -54,10 +54,10 @@ const SEARCH_AREA_MAX_ZOOM = 14;
 /** 버튼을 한 번 누르거나 지도를 더블 탭할 때 바뀌는 줌 */
 const ZOOM_STEP = 1;
 
-/** 지도가 이보다 낮으면 여백을 빼고 남는 자리가 없어 범위를 제대로 맞출 수 없다 */
-const MIN_FIT_HEIGHT = 300;
+const PRESS_EVENTS = ['pointerdown', 'wheel'];
 
-const MOVE_START_EVENTS = ['pointerdown', 'wheel'];
+/** 지도를 다시 맞춰 달라고 알리는 이벤트 */
+const REFIT_NEEDED = 'refitneeded';
 
 export class MapView {
   #panel;
@@ -70,8 +70,8 @@ export class MapView {
 
   #touches;
 
-  /** 창이 너무 작을 때 맞춘 범위를 다시 맞추는 함수 */
-  #pendingFit = null;
+  /** 마지막으로 맞춘 범위나 위치와 그때의 화면 크기 */
+  #fitted = null;
 
   /** 공고 상세가 열려 있는 동안 가리지 않게 유지할 위치. 그 뒤에 지도를 옮기면 null */
   #focus = null;
@@ -92,20 +92,19 @@ export class MapView {
     this.#addLayers(baseMap);
     listenToLongPress(container);
     this.#zoomOnDoubleTap();
-    this.#pinchZoomedPage();
-    this.leaflet.on('movestart', () => {
+    this.onUserMove(() => {
       this.#focus = null;
     });
-    this.leaflet.on('resize', () => this.#onResize());
+    this.leaflet.on('resize', (event) => this.#onResize(event));
   }
 
   get zoom() {
     return this.leaflet.getZoom();
   }
 
-  /** 지도의 중심과 줌. 움직이는 중이면 도착할 곳이다 */
+  /** 지도의 중심, 줌, 화면 크기. 움직이는 중이면 도착할 곳이다 */
   get view() {
-    return this.#motion.view;
+    return { ...this.#motion.view, size: this.leaflet.getSize() };
   }
 
   /** focusOn 으로 맞춘 그대로인지. 사용자가 그사이 지도를 움직였으면 false */
@@ -123,18 +122,18 @@ export class MapView {
 
   // ── 보이는 범위 ────────────────────────────────────────────
 
-  /** @param {View} view  저장해 둔 view */
-  showView(view, motion) {
-    this.#focus = null;
-    this.#motion.moveTo(view, motion);
+  /** 저장해 둔 view 로 돌아간다. 그사이 휴대폰을 돌렸으면 가리는 자리가 달라 새로 맞춘다 */
+  showView(view) {
+    if (this.#isOutdated(view)) this.#requestRefit();
+    else this.#moveTo(view);
   }
 
   /** 한국 전체가 보이게 맞춘다 */
   showCountry(motion) {
-    this.#refitWhenLarger(() => this.showCountry());
     const bounds = L.latLngBounds(COUNTRY_BOUNDS);
+    this.#fitted = { target: bounds, size: this.leaflet.getSize() };
     const padding = countryPadding(this.#screen);
-    this.showView(this.#viewFitting(bounds, padding), motion);
+    this.#moveTo(this.#viewFitting(bounds, padding), motion);
   }
 
   /**
@@ -142,15 +141,14 @@ export class MapView {
    * @param {{ place: Place, radiusKm: number, extraPoints?: {lng, lat}[] }} area
    * @param {{ animate: boolean }} [motion]
    */
-  showSearchArea(area, motion) {
-    this.#refitWhenLarger(() => this.showSearchArea(area));
-    const { place, radiusKm, extraPoints = [] } = area;
+  showSearchArea({ place, radiusKm, extraPoints = [] }, motion) {
+    this.#fitted = { target: place, size: this.leaflet.getSize() };
     const diameter = 2 * radiusKm * METERS_PER_KM;
     const bounds = L.latLng(place).toBounds(diameter);
     extraPoints.forEach((point) => bounds.extend(point));
     const padding = searchAreaPadding(this.#screen);
     const limits = { maxZoom: SEARCH_AREA_MAX_ZOOM };
-    this.showView(this.#viewFitting(bounds, padding, limits), motion);
+    this.#moveTo(this.#viewFitting(bounds, padding, limits), motion);
   }
 
   /** 한 핀에 묶인 공고를 확대해서 나눌 수 있는지 */
@@ -163,7 +161,7 @@ export class MapView {
     const bounds = L.latLngBounds(notices);
     const padding = pinsPadding(this.#screen);
     const limits = { minZoom: this.#findSplitZoom(notices) };
-    this.showView(this.#viewFitting(bounds, padding, limits));
+    this.#moveTo(this.#viewFitting(bounds, padding, limits));
   }
 
   #findSplitZoom(notices) {
@@ -182,7 +180,7 @@ export class MapView {
     const center = this.leaflet
       .project(point, targetZoom)
       .add(centerOffset(this.#screen));
-    this.showView(this.#viewAt(center, targetZoom));
+    this.#moveTo(this.#viewAt(center, targetZoom));
     this.#focus = { point, options: { zoom, minZoom } };
   }
 
@@ -215,17 +213,17 @@ export class MapView {
     return { center: this.leaflet.unproject(center, zoom), zoom };
   }
 
+  #moveTo(view, motion) {
+    this.#focus = null;
+    this.#motion.moveTo(view, motion);
+  }
+
   zoomIn() {
-    this.#zoomAround(uncoveredCenter(this.#screen), ZOOM_STEP);
+    this.#motion.zoomAround(uncoveredCenter(this.#screen), ZOOM_STEP);
   }
 
   zoomOut() {
-    this.#zoomAround(uncoveredCenter(this.#screen), -ZOOM_STEP);
-  }
-
-  #zoomAround(point, zoomChange) {
-    this.#focus = null;
-    this.#motion.zoomAround(point, zoomChange);
+    this.#motion.zoomAround(uncoveredCenter(this.#screen), -ZOOM_STEP);
   }
 
   // ── 지명 ───────────────────────────────────────────────────
@@ -255,17 +253,27 @@ export class MapView {
     this.leaflet.on('zoomend', () => listener());
   }
 
+  /** 창 크기가 바뀌어, 보이던 실종 위치나 전국을 다시 맞춰야 할 때 */
+  onRefitNeeded(listener) {
+    this.leaflet.on(REFIT_NEEDED, () => listener());
+  }
+
   /** 핀이 아닌 곳을 눌렀을 때 */
   onBackgroundTap(listener) {
     this.leaflet.on('click', () => listener());
   }
 
-  /** 터치, 마우스, 휠로 지도를 움직이기 시작했을 때 */
-  onUserMove(listener) {
+  /** 손가락이나 마우스가 지도에 닿았을 때. 지도가 아직 움직이지 않았어도 알린다 */
+  onPress(listener) {
     const container = this.leaflet.getContainer();
-    MOVE_START_EVENTS.forEach((type) =>
+    PRESS_EVENTS.forEach((type) =>
       container.addEventListener(type, () => listener(), { passive: true }),
     );
+  }
+
+  /** 사용자가 지도를 끌거나 확대·축소하기 시작했을 때. 코드로 옮길 때는 알리지 않는다(mapMotion.js) */
+  onUserMove(listener) {
+    this.leaflet.on('movestart', () => listener());
   }
 
   /** 지도를 끌거나 두 손가락으로 확대하기 시작했을 때. 버튼으로 확대할 때는 알리지 않는다 */
@@ -300,16 +308,7 @@ export class MapView {
         y,
         time: originalEvent.timeStamp,
       });
-      if (isDoubleTap) this.#zoomAround([x, y], ZOOM_STEP);
-    });
-  }
-
-  /** 사진을 확대한 채 카드를 닫으면 화면 전체가 확대되어 있다. 지도에서도 오므려 되돌릴 수 있게 한다 */
-  #pinchZoomedPage() {
-    const { touchZoom } = this.leaflet;
-    watchPageZoom((isZoomed) => {
-      if (isZoomed) touchZoom.disable();
-      else touchZoom.enable();
+      if (isDoubleTap) this.#motion.zoomAround([x, y], ZOOM_STEP);
     });
   }
 
@@ -347,20 +346,34 @@ export class MapView {
     };
   }
 
-  get #isTooSmallToFit() {
-    return this.leaflet.getSize().y < MIN_FIT_HEIGHT;
-  }
-
-  /** 창이 너무 작을 때 맞춘 범위는 창이 커지면 한 번 다시 맞춘다 */
-  #refitWhenLarger(fit) {
-    this.#pendingFit = this.#isTooSmallToFit ? fit : null;
-  }
-
-  #onResize() {
-    if (this.#pendingFit && !this.#isTooSmallToFit) this.#pendingFit();
+  #onResize({ oldSize }) {
     this.#placeNames.redraw();
-    if (this.#focus && !this.#sheet.hidden) {
+    if (this.#focus) {
       this.focusOn(this.#focus.point, this.#focus.options);
+      return;
     }
+    const isOutdated = this.#isOutdated({ ...this.view, size: oldSize });
+    // 크기가 여러 번에 나뉘어 바뀌므로 마지막 크기에 한 번만 맞춘다
+    if (this.#sheet.hidden && isOutdated) {
+      this.leaflet.once('moveend', this.#requestRefit);
+    }
+  }
+
+  #requestRefit = () => this.leaflet.fire(REFIT_NEEDED);
+
+  /** 창 크기가 바뀌어 맞춘 자리가 어긋났는지. 맞춘 범위가 바뀌기 전에도 뒤에도 보이지 않으면 그대로 둔다 */
+  #isOutdated({ center, zoom, size: before }) {
+    const { target, size: fitted } = this.#fitted;
+    const now = this.leaflet.getSize();
+    if (!isFitOutdated({ fitted, before, now })) return false;
+    const middle = this.leaflet.project(center, zoom);
+    const half = L.point(
+      Math.max(before.x, now.x) / 2,
+      Math.max(before.y, now.y) / 2,
+    );
+    const corners = [middle.subtract(half), middle.add(half)];
+    return L.latLngBounds(
+      corners.map((corner) => this.leaflet.unproject(corner, zoom)),
+    ).contains(target);
   }
 }

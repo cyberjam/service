@@ -201,9 +201,9 @@ test('마지막 수집일까지 2주를 하루씩 재생하고 전체 보기로 
   const { replay } = createReplay([first, last]);
   assert.equal(replay.days.length, 14);
 
-  replay.togglePlayback();
+  replay.play();
   assert.equal(replay.mode, 'playback');
-  assert.equal(replay.isPlaying, true);
+  assert.equal(replay.isRunning, true);
   assert.equal(replay.currentDay, FIRST_PLAYBACK_DAY);
   assert.deepEqual(visibleAmong(replay, [first, last]), [first]);
 
@@ -215,48 +215,44 @@ test('마지막 수집일까지 2주를 하루씩 재생하고 전체 보기로 
   assert.equal(replay.mode, 'playback');
   mock.timers.tick(1);
   assert.equal(replay.mode, 'idle');
-  assert.equal(replay.isPlaying, false);
+  assert.equal(replay.isRunning, false);
 });
 
-test('재생과 일시정지가 바뀔 때마다 현황판을 바뀐 상태로 그린다', () => {
+test('재생하거나 멈출 때마다 현황판을 바뀐 상태로 그린다', () => {
   const { app, replay } = createReplay([]);
   const drawnStates = [];
   app.statusPanel.render.mock.mockImplementation(() =>
-    drawnStates.push(replay.isPlaying),
+    drawnStates.push(replay.isRunning),
   );
-  replay.togglePlayback();
-  replay.togglePlayback();
+  replay.play();
+  replay.pause();
   assert.deepEqual(drawnStates, [true, false]);
 });
 
-test('일시정지한 재생은 다음 날부터 이어진다', () => {
-  const { replay } = createReplay([]);
-  replay.togglePlayback();
+test('멈추면 그 날짜에 머무르고, 끝내면 모든 공고를 보여 준다', () => {
+  const notices = noticesOn(LAST_DAY, 2);
+  const { replay } = createReplay(notices);
+  replay.play();
   passDays(2);
 
-  replay.togglePlayback();
-  assert.equal(replay.isPlaying, false);
-  assert.equal(replay.mode, 'playback');
+  replay.pause();
   mock.timers.tick(LONG_ENOUGH_MS);
+  assert.equal(replay.mode, 'playback');
   assert.equal(replay.dayIndex, 2);
+  assert.deepEqual(visibleAmong(replay, notices), []);
 
-  replay.togglePlayback();
-  assert.equal(replay.isPlaying, true);
-  assert.equal(replay.dayIndex, 3);
-});
+  replay.end();
+  assert.equal(replay.mode, 'idle');
+  assert.deepEqual(visibleAmong(replay, notices), notices);
 
-test('마지막 날에서 멈춘 재생은 처음부터 다시 시작한다', () => {
-  const { replay } = createReplay([]);
-  replay.seek(13);
-  assert.equal(replay.isPlaying, false);
-  replay.togglePlayback();
+  replay.play();
   assert.equal(replay.dayIndex, 0);
 });
 
 test('인트로 중에 재생을 누르면 인트로를 끝내고 재생한다', () => {
   const { app, replay } = createReplay(noticesOn(LAST_DAY, 12));
   replay.startIntro();
-  replay.togglePlayback();
+  replay.play();
   assert.equal(replay.mode, 'playback');
   assert.equal(replay.introCount, 0);
   mock.timers.tick(650);
@@ -266,11 +262,11 @@ test('인트로 중에 재생을 누르면 인트로를 끝내고 재생한다',
 test('날짜를 고르면 그날에서 멈추고, 앞으로 옮길 때만 그날 공고를 강조한다', () => {
   const [notice] = noticesOn('20261215', 1);
   const { app, replay } = createReplay([notice]);
-  replay.togglePlayback();
+  replay.play();
 
   replay.seek(3);
   assert.equal(replay.currentDay, '20261215');
-  assert.equal(replay.isPlaying, false);
+  assert.equal(replay.isRunning, false);
   assert.deepEqual(bubbledNotices(app), [notice]);
 
   replay.seek(4);
@@ -284,7 +280,7 @@ test('화면에 보이는 공고만, 하루에 16건까지 시차를 두고 강�
   const notices = noticesOn(FIRST_PLAYBACK_DAY, 20);
   const isInView = ({ id }) => id !== notices[0].id;
   const { app, replay } = createReplay(notices, { isInView });
-  replay.togglePlayback();
+  replay.play();
   assert.deepEqual(bubbledNotices(app), notices.slice(1, 17));
   const delays = app.pins.showBubble.mock.calls.map(
     ({ arguments: [, delayMs] }) => delayMs,

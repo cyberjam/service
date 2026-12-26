@@ -131,8 +131,12 @@ export class PinLayer {
   }
 
   #updatePins(clusters) {
-    const { finder, sheet } = this.#app;
-    const context = { finder, selectedNotice: sheet.currentNotice };
+    const { finder, sheet, state } = this.#app;
+    const context = {
+      finder,
+      selectedNotice: sheet.currentNotice,
+      hasPlace: state.place !== null,
+    };
     clusters.forEach((cluster) =>
       this.#pinOf(cluster).show(cluster, describePin(cluster, context)),
     );

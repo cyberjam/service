@@ -16,7 +16,7 @@ import {
   describeRemark,
   foundDayNote,
   pinAccuracyNote,
-  urgentNote,
+  reasonToCall,
 } from './noticeText.js';
 
 const SHELTERED_NOTE = '현재는 아래 보호소에서 보호 중이에요.';
@@ -61,11 +61,18 @@ const createTitle = (app, session) => {
 
 // ── 본문 ───────────────────────────────────────────────────
 
-/** 종료된 공고도 아직 보호 중이라, 종료가 임박한 공고와 같은 색으로 재촉한다 */
+/** 종료된 공고는 전체의 절반이 넘어, 빨간색은 종료가 임박한 공고에만 쓴다 */
+const isEndingSoon = (notice) =>
+  notice.deadline().level === DEADLINE_LEVEL.URGENT;
+
 const createDeadlineLabel = (notice) => {
-  const isUrgent = notice.deadline().level !== DEADLINE_LEVEL.NORMAL;
-  const className = isUrgent ? 'deadline urgent' : 'deadline';
+  const className = isEndingSoon(notice) ? 'deadline urgent' : 'deadline';
   return element('span', className, describeDaysLeft(notice));
+};
+
+const createCallNote = (notice, reason) => {
+  const isUrgent = isEndingSoon(notice) || notice.isAdoptionPending;
+  return element('p', isUrgent ? 'call-note urgent' : 'call-note', reason);
 };
 
 const createRemark = (remark) =>
@@ -73,7 +80,7 @@ const createRemark = (remark) =>
 
 /** 바로 구분되는 내용부터 보여 준다. 비교하는 방법은 목록의 첫 카드에서만 안내한다 */
 const createProfile = ({ state, catalog }, { current: notice, index }) => {
-  const urgency = urgentNote(notice, catalog.meta.lastDay);
+  const callReason = reasonToCall(notice, catalog.meta.lastDay);
   const remark = describeRemark(notice);
   const isComparing = state.place && index === 0;
   return element(
@@ -85,7 +92,7 @@ const createProfile = ({ state, catalog }, { current: notice, index }) => {
       element('h3', '', notice.breedLabel),
       createDeadlineLabel(notice),
     ),
-    urgency && element('p', 'urgent-note', urgency),
+    callReason && createCallNote(notice, callReason),
     element('p', '', describeAnimal(notice)),
     remark && createRemark(remark),
     isComparing && element('p', 'note', COMPARE_ADVICE),

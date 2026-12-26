@@ -214,6 +214,13 @@ html:has(.sheet-open) {
   touch-action: auto;
 }
 
+/* 확대한 채 카드를 닫아도 지도와 현황판에서 화면을 축소할 수 있게 한다 */
+.page-zoomed #map,
+.page-zoomed #panel-handle,
+.page-zoomed #panel-summary {
+  touch-action: auto;
+}
+
 .notice-strip ~ .sheet-body {
   --photo-height: var(--photo-height-below-strip);
 }
@@ -491,9 +498,13 @@ html:has(.sheet-open) {
   color: var(--color-text-soft);
 }
 
-.profile .urgent-note {
-  color: var(--color-urgent);
+.profile .call-note {
+  color: var(--color-text);
   font-weight: 700;
+}
+
+.profile .call-note.urgent {
+  color: var(--color-urgent);
 }
 
 .profile .remark {
@@ -692,7 +703,7 @@ html:has(.sheet-open) {
     scroll-padding-bottom: 130px;
   }
 
-  #sheet.page-zoomed {
+  .page-zoomed #sheet {
     overscroll-behavior: auto;
   }
 

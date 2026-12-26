@@ -108,7 +108,7 @@ export const describeDaysLeft = (notice) => {
  * 바로 전화해야 하는 이유. 서두르지 않아도 되면 ''
  * @param {string} collectedDay  보호 중임을 마지막으로 확인한 날
  */
-export const urgentNote = (notice, collectedDay) => {
+export const reasonToCall = (notice, collectedDay) => {
   if (notice.isAdoptionPending) {
     return '입양 예정으로 표기된 공고예요. 본인 반려동물이면 바로 전화하세요.';
   }
