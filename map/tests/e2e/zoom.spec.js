@@ -38,6 +38,18 @@ const openTwoPinsQuickly = (map) =>
     await press(pins.at(-1), 0);
   });
 
+/** 핀이나 조건 칩이 없는 지도 위의 자리. 핀을 누르면 공고가 열린다 */
+const findEmptyPoint = (page) =>
+  page.evaluate(() => {
+    const isMap = ([x, y]) => {
+      const node = document.elementFromPoint(x, y);
+      return node.closest('#map') && !node.closest('.leaflet-marker-pane');
+    };
+    const rows = [200, 230, 260, 290, 320];
+    const columns = [60, 100, 140, 260, 300];
+    return rows.flatMap((y) => columns.map((x) => [x, y])).find(isMap);
+  });
+
 test.beforeEach(({ map }) => map.waitUntilReady());
 
 test('첫 화면에서 천천히 벌려도 확대가 끝까지 이어진다', async ({ page }) => {
@@ -267,6 +279,68 @@ test('핀을 누르고 끄는 도중에 사진이 도착해도 지도가 계속 
     onTouched: releasePhotos,
   });
   expect(markerY - (await centerOf(marker))[1]).toBeGreaterThan(60);
+});
+
+test('더블 탭한 손가락을 떼지 않고 끌면 누른 자리를 기준으로 확대·축소된다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const marker = page.locator('.lost-marker');
+  const [x, y] = await findEmptyPoint(page);
+  const [markerX, markerY] = await centerOf(marker);
+  const initialWidth = await map.readSearchAreaWidth();
+  const tapAndDrag = async (distance) => {
+    await page.touchscreen.tap(x, y);
+    await moveFingers(page, {
+      from: [[x, y]],
+      to: [[x, y + distance]],
+      durationMs: QUICK_MOVE_MS,
+    });
+  };
+
+  await tapAndDrag(100);
+  await expectSearchAreaWider(map, initialWidth * 1.3);
+  const zoomedWidth = await map.readSearchAreaWidth();
+  const scale = zoomedWidth / initialWidth;
+  const [zoomedX, zoomedY] = await centerOf(marker);
+  expect(Math.abs(zoomedX - x - (markerX - x) * scale)).toBeLessThan(12);
+  expect(Math.abs(zoomedY - y - (markerY - y) * scale)).toBeLessThan(12);
+
+  await page.waitForTimeout(ZOOM_SETTLE_MS);
+  await tapAndDrag(-100);
+  await expect
+    .poll(() => map.readSearchAreaWidth())
+    .toBeLessThan(zoomedWidth / 1.3);
+});
+
+test('안드로이드에서 두 번째 탭을 누르고 있어도 실종 위치가 지정되지 않는다', async ({
+  map,
+  page,
+}) => {
+  const title = await map.title.textContent();
+  const [x, y] = await findEmptyPoint(page);
+  const client = await page.context().newCDPSession(page);
+  const mouse = { x, y, button: 'right', clickCount: 1 };
+  await page.touchscreen.tap(x, y);
+  await moveFingers(page, {
+    from: [[x, y]],
+    to: [[x, y]],
+    durationMs: QUICK_MOVE_MS,
+    // 테스트 브라우저는 길게 눌러도 contextmenu 를 보내지 않아 오른쪽 클릭으로 대신한다
+    onTouched: async () => {
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        ...mouse,
+      });
+      await client.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        ...mouse,
+      });
+    },
+  });
+  await page.waitForTimeout(ZOOM_SETTLE_MS);
+  await expect(map.title).toHaveText(title);
 });
 
 test('iOS 에서도 지도를 더블 탭하면 확대된다', async ({ map, page }) => {
