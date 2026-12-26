@@ -111,8 +111,8 @@ const uncoveredCenter = (screen) => {
   };
 };
 
-/** 실종 위치가 가운데에서 이보다 가까우면 그 주변을 보고 있는 것이다. 현황판을 접을 때 가운데가 내려가는 거리보다 크다 */
-const NEAR_CENTER_PX = 160;
+/** 실종 위치가 가운데에서 이만큼까지 벗어나도 그 주변을 보고 있는 것이다. 현황판을 접으면 가운데가 내려가 above 가 크다 */
+const NEAR_CENTER_PX = { side: 40, above: 140, below: 40 };
 
 /**
  * 버튼으로 확대·축소할 때 제자리에 둘 점. 보통은 보이는 영역의 가운데다.
@@ -124,8 +124,12 @@ const NEAR_CENTER_PX = 160;
 export const zoomAnchor = (screen, lostPoint) => {
   const center = uncoveredCenter(screen);
   if (!lostPoint) return center;
-  const distance = Math.hypot(lostPoint.x - center.x, lostPoint.y - center.y);
-  return distance < NEAR_CENTER_PX ? lostPoint : center;
+  const drop = lostPoint.y - center.y;
+  const isNear =
+    Math.abs(lostPoint.x - center.x) < NEAR_CENTER_PX.side &&
+    drop > -NEAR_CENTER_PX.above &&
+    drop < NEAR_CENTER_PX.below;
+  return isNear ? lostPoint : center;
 };
 
 /** 키보드보다는 낮고, 주소창이 접히며 늘어나는 높이보다는 큰 값 */

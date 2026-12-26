@@ -8,7 +8,10 @@ import {
   toShareHash,
 } from '../../site/static/js/state/shareLink.js';
 import { Store } from '../../site/static/js/state/store.js';
-import { recordVerdict } from '../../site/static/js/state/transitions.js';
+import {
+  clearPlace,
+  recordVerdict,
+} from '../../site/static/js/state/transitions.js';
 import { createCatalog, createRecord, YEONNAM } from './support/fixtures.js';
 import { MemoryStorage } from './support/memoryStorage.js';
 
@@ -104,6 +107,27 @@ test('실종 위치가 다른 탭에서 표시한 후보는 가져오되 이 탭
     sharedAfter({ place: NEXT_TOWN, verdicts: both }, { verdicts: own }),
     ['2'],
   );
+  // 다른 탭의 응답을 다시 가져와도, 전에 구분한 후보는 담지 않는다
+  assert.deepEqual(
+    sharedAfter(
+      { place: YEONNAM, verdicts: both },
+      { verdicts: own, otherSearchCandidateIds: ['2'] },
+    ),
+    ['1'],
+  );
+});
+
+test('다른 위치를 찾던 탭이 초기화한 뒤에도 그 탭의 후보는 담지 않는다', () => {
+  const { tab, otherTab } = openTabs();
+  tab.update({ place: YEONNAM, knownNoticeIds: [] });
+  otherTab.update({
+    place: NEXT_TOWN,
+    knownNoticeIds: [],
+    verdicts: { 1: VERDICT.CANDIDATE },
+  });
+  otherTab.update(clearPlace(otherTab.state));
+  tab.syncAnswers();
+  assert.deepEqual(fromShareHash(toShareHash(tab.state)).candidateIds, []);
 });
 
 test('가져온 응답은 한 번만 알리고 저장하지 않아, 두 탭이 번갈아 저장하지 않는다', () => {

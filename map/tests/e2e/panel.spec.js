@@ -1,6 +1,6 @@
 import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
-import { centerOf, drag } from './support/touch.js';
+import { centerOf, drag, moveFingers } from './support/touch.js';
 
 /** 검색창과 현황판 사이의 지도를 끈다 */
 const dragMap = (page) => drag(page, { from: [60, 300], to: [100, 340] });
@@ -118,4 +118,24 @@ test.describe('화면을 나눠 써서 높이가 낮을 때', () => {
     await map.closeSheet();
     await map.startReview();
   });
+});
+
+test('접은 현황판과 지도에 손가락을 대고 축소해도 펼치지 않는다', async ({
+  map,
+  page,
+}) => {
+  await map.panelHandle.press('Enter');
+  const { x, y } = await map.title.boundingBox();
+  await moveFingers(page, {
+    from: [
+      [x + 5, y + 5],
+      [x + 5, y - 300],
+    ],
+    to: [
+      [x + 5, y - 60],
+      [x + 5, y - 200],
+    ],
+    durationMs: 200,
+  });
+  await expect(map.panelHandle).toHaveAttribute('aria-expanded', 'false');
 });

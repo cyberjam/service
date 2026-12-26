@@ -54,6 +54,9 @@ test('묶인 공고가 처음 나뉘는 줌을 찾는다', () => {
   // 30px 떨어진 공고는 한 단계 확대해야 48px 넘게 벌어진다
   assert.equal(findSplitZoom(notices, range), ZOOM + 1);
 
+  const lastZoom = { zoom: ZOOM, maxZoom: ZOOM + 1 };
+  assert.equal(findSplitZoom(notices, lastZoom), ZOOM + 1);
+
   const farther = [...notices, noticeAt('c', 140, 100)];
   assert.equal(findSplitZoom(farther, range), ZOOM + 0.5);
 });

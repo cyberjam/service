@@ -16,6 +16,10 @@ export const hasMoved = (start, end) =>
 export const isDownward = (start, end) =>
   end.y - start.y > Math.abs(end.x - start.x);
 
+/** 가장 많이 내린 곳에서 위로 되돌리는 중에 놓았는지 */
+export const isReversed = ({ distance, maxDistance }) =>
+  maxDistance - distance >= SLOP_PX;
+
 /** @param {{ distance: number, durationMs: number, height: number }} pull  내린 거리와 시간, 화면 높이 */
 export const isPulledEnough = ({ distance, durationMs, height }) => {
   const isFlick =

@@ -34,10 +34,16 @@ export class StatusPanel {
   /** 실종 위치를 지정하기 전에만 보이는 재생 버튼과 시작 버튼 */
   #overviewActions = document.getElementById('overview-actions');
 
-  #drawHeadline = drawOnChange(({ title, status, count, unit }) => {
+  #drawHeadline = drawOnChange((headline) => {
+    const { title, status, count, unit, isRemaining = false } = headline;
     this.#title.textContent = title;
     this.#status.textContent = status;
-    setChildren(this.#count, formatNumber(count), element('small', '', unit));
+    const remaining = isRemaining && element('span', '', ' 남음');
+    setChildren(
+      this.#count,
+      formatNumber(count),
+      element('small', '', unit, remaining),
+    );
   });
 
   #fold = new PanelFold();

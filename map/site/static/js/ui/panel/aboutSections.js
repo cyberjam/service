@@ -93,7 +93,7 @@ const describeSelection = (meta) => {
   return paragraph(
     `${firstDay} 이후 발견된 공고 ${totalCount}건 중 수집 시점에 보호 중인 동물은 ${protectedCount}마리예요.`,
     `여기서 ${exclusions}을 제외하고 ${shownCount}마리를 표시해요.`,
-    `${firstDay} 이전에 발견된 동물은 포함되지 않아요.`,
+    `${firstDay} 전에 발견된 동물은 포함되지 않아요.`,
   );
 };
 

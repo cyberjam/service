@@ -354,3 +354,66 @@ test('제외한 공고만 복원하고 보류와 우리 아이 후보는 유지�
     3: 'candidate',
   });
 });
+
+/** 부산처럼 연남동에서 먼 위치 */
+const FAR_TOWN = { ...YEONNAM, name: '먼 동네', lat: YEONNAM.lat - 2 };
+
+/** 후보로 표시할 공고 두 건과, 상태를 차례로 바꾸는 함수들 */
+const createSharing = () => {
+  const catalog = createCatalog([createRecord(), createRecord()]);
+  const [own, received] = catalog.notices;
+  const change = (state, changes) => createState({ ...state, ...changes });
+  return {
+    catalog,
+    own,
+    received,
+    search: (state, place) => change(state, selectPlace(catalog, state, place)),
+    mark: (state, notice) =>
+      change(state, answerNotice(state, notice, VERDICT.CANDIDATE)),
+    open: (state, link) => {
+      const shared = fromShareHash(toShareHash(createState(link)));
+      return change(state, {
+        ...applySharedSearch(catalog, state, shared),
+        ...addSharedCandidates(catalog, state, shared.candidateIds),
+      });
+    },
+  };
+};
+
+const sharedIds = (state) => fromShareHash(toShareHash(state)).candidateIds;
+
+test('다른 가족의 링크로 받은 후보는 먼 곳을 검색한 뒤의 주소에 담지 않는다', () => {
+  const { own, received, search, mark, open } = createSharing();
+  const link = mark(search(createState(), FAR_TOWN), received);
+  const opened = open(createState(), link);
+  assert.deepEqual(sharedIds(opened), [received.id]);
+  assert.deepEqual(sharedIds(search(opened, YEONNAM)), []);
+
+  // 직접 표시한 후보는 위치를 옮겨도 담는다
+  const answered = mark(mark(opened, own), received);
+  const moved = sharedIds(search(answered, YEONNAM));
+  assert.deepEqual(moved.sort(), [own.id, received.id].sort());
+});
+
+test('다른 가족의 링크를 보고 돌아오면 그 위치에서 표시한 후보만 주소에 담는다', () => {
+  const { own, received, search, mark, open } = createSharing();
+  const bookmark = search(createState(), YEONNAM);
+  const mine = mark(bookmark, own);
+  const link = mark(search(createState(), FAR_TOWN), received);
+  const opened = open(mine, link);
+  assert.deepEqual(sharedIds(opened), [received.id]);
+  assert.deepEqual(sharedIds(search(opened, YEONNAM)), [own.id]);
+  assert.deepEqual(sharedIds(open(opened, bookmark)), [own.id]);
+});
+
+test('위치만 조금 고친 가족의 링크를 열어도 내 후보를 계속 담는다', () => {
+  const { own, search, mark, open } = createSharing();
+  const mine = mark(search(createState(), YEONNAM), own);
+  const corrected = { ...YEONNAM, lat: YEONNAM.lat + 0.003 };
+  const link = search(createState(), corrected);
+  assert.deepEqual(sharedIds(open(mine, link)), [own.id]);
+  assert.deepEqual(
+    sharedIds(open({ ...mine, species: 'cat' }, { ...link, species: 'dog' })),
+    [],
+  );
+});

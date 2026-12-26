@@ -144,9 +144,38 @@ test('쓸어내리는 사이에 뒤로 가서 닫고 다시 열어도 제자리�
   const onMoved = async () => {
     await page.goBack();
     await expect(map.sheet).toBeHidden();
-    await map.waitForDoubleTapGuard();
-    await map.startReview();
+    // 두 번 탭 방지와 관계없이 바로 연다
+    await map.nextButton.dispatchEvent('click');
+    await expect(map.sheet).toBeVisible();
   };
   await pullSlowly(page, map.sheetTitle, { onMoved });
   expect(await topOf(map.sheet)).toBe(top);
+});
+
+test('내리다가 위로 되돌리며 놓으면 닫히지 않는다', async ({ map, page }) => {
+  await map.startReview();
+  const top = await topOf(map.sheet);
+  const [x, y] = await centerOf(map.sheetTitle);
+  const session = await page.context().newCDPSession(page);
+  const send = (type, points) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+  await send('touchStart', [{ x, y }]);
+  await send('touchMove', [{ x, y: y + LONG_PULL / 2 }]);
+  await send('touchMove', [{ x, y: y + LONG_PULL }]);
+  await send('touchMove', [{ x, y: y + LONG_PULL / 2 }]);
+  await send('touchEnd', []);
+  await expect.poll(() => topOf(map.sheet)).toBe(top);
+});
+
+test('넓은 화면에서 사진을 크게 보는 동안에는 옆의 카드를 쓸어내려도 움직이지 않는다', async ({
+  map,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await map.startReview();
+  const photo = await enlargePhoto(map);
+  const top = await topOf(map.sheet);
+  const onMoved = async () => expect(await topOf(map.sheet)).toBe(top);
+  await pullSlowly(page, map.sheetTitle, { onMoved });
+  await expect(photo).toBeVisible();
 });

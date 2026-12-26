@@ -1,4 +1,5 @@
 import { keepForSpecies, NO_APPEARANCE } from '../domain/appearance.js';
+import { distanceKm } from '../domain/geo.js';
 import { pruneKnownIds } from '../domain/noticeHistory.js';
 import { isSamePosition } from '../domain/place.js';
 import { chooseRadius } from '../domain/searchRadius.js';
@@ -11,9 +12,13 @@ import { createInitialState } from './searchState.js';
 import {
   enterPlace,
   isOtherPlace,
+  isOtherSearch,
   leavePlace,
   updateKnownIds,
 } from './visitedPlaces.js';
+
+/** 링크의 위치에서 이보다 먼 곳을 직접 검색하면 다른 동물을 찾는 것으로 본다 */
+const OTHER_FAMILY_KM = 10;
 
 /**
  * 사용자 동작에 따른 상태 변화를 계산하는 순수 함수 모음.
@@ -32,11 +37,26 @@ const appearanceFor = (state, species) =>
     ? state.appearance
     : keepForSpecies(state.appearance, species);
 
+/** 다른 가족의 링크로 받은 후보가, 자기 위치를 검색한 사용자의 후보로 공유되지 않게 한다 */
+const separateLinkCandidates = (state, place) => {
+  const { linkCandidateIds, otherSearchCandidateIds } = state;
+  const isFar = state.place
+    ? distanceKm(state.place, place) > OTHER_FAMILY_KM
+    : isOtherPlace(state, { place });
+  if (!isFar) return {};
+  const separatedIds = [...otherSearchCandidateIds, ...linkCandidateIds];
+  return {
+    linkCandidateIds: [],
+    otherSearchCandidateIds: [...new Set(separatedIds)],
+  };
+};
+
 export const selectPlace = (catalog, state, place) =>
   withRadius(catalog, state, {
     place,
     isRadiusChosen: false,
-    ...enterPlace(catalog, state, place),
+    ...separateLinkCandidates(state, place),
+    ...enterPlace(catalog, state, { place }),
   });
 
 /** 실종 조건을 처음 상태로 돌린다. 공고별 응답과 위치별 신규 판단 기준은 유지한다 */
@@ -45,18 +65,31 @@ export const clearPlace = (state) => ({
   verdicts: state.verdicts,
   candidateDetails: state.candidateDetails,
   otherSearchCandidateIds: state.otherSearchCandidateIds,
+  linkCandidateIds: state.linkCandidateIds,
   visitedPlaces: leavePlace(state),
 });
 
 /**
- * 링크를 연 뒤에 주소에 담지 않을 후보.
+ * 링크를 연 뒤의 위치별 기록과 후보 구분.
  * 여러 가족의 링크를 차례로 연 사용자가 공유할 때 서로의 후보가 섞이지 않게 한다.
  */
-const separateCandidates = (state, { place, candidateIds }) => {
-  const separatedIds = isOtherPlace(state, place)
-    ? idsAnswered(state.verdicts, VERDICT.CANDIDATE)
+const enterSharedPlace = (catalog, state, shared) => {
+  const { place, candidateIds } = shared;
+  const { verdicts, linkCandidateIds } = state;
+  const isOther = isOtherSearch(state, shared);
+  const separatedIds = isOther
+    ? idsAnswered(verdicts, VERDICT.CANDIDATE)
     : state.otherSearchCandidateIds;
-  return separatedIds.filter((id) => !candidateIds.includes(id));
+  const entered = enterPlace(catalog, state, { place, isOther });
+  const otherIds = entered.otherSearchCandidateIds ?? separatedIds;
+  const receivedIds = candidateIds.filter((id) => !verdicts[id]);
+  return {
+    ...entered,
+    otherSearchCandidateIds: otherIds.filter(
+      (id) => !candidateIds.includes(id),
+    ),
+    linkCandidateIds: [...new Set([...linkCandidateIds, ...receivedIds])],
+  };
 };
 
 /**
@@ -76,8 +109,7 @@ export const applySharedSearch = (catalog, state, shared) => {
     isLostEarlier,
     species,
     appearance: appearanceFor(kept, species),
-    otherSearchCandidateIds: separateCandidates(state, shared),
-    ...enterPlace(catalog, state, conditions.place),
+    ...enterSharedPlace(catalog, state, shared),
   });
 };
 
@@ -122,13 +154,13 @@ export const recordVerdict = (state, notice, verdict) => {
 
 /** 사용자가 공고에 답한다. 다른 위치의 링크를 열기 전에 표시한 후보도 다시 표시하면 지금 찾는 동물의 후보가 된다 */
 export const answerNotice = (state, notice, verdict) => {
-  const { otherSearchCandidateIds } = state;
+  const changes = recordVerdict(state, notice, verdict);
+  if (verdict !== VERDICT.CANDIDATE) return changes;
+  const isOther = (id) => id !== notice.id;
   return {
-    ...recordVerdict(state, notice, verdict),
-    otherSearchCandidateIds:
-      verdict === VERDICT.CANDIDATE
-        ? otherSearchCandidateIds.filter((id) => id !== notice.id)
-        : otherSearchCandidateIds,
+    ...changes,
+    otherSearchCandidateIds: state.otherSearchCandidateIds.filter(isOther),
+    linkCandidateIds: state.linkCandidateIds.filter(isOther),
   };
 };
 

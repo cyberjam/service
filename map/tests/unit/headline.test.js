@@ -105,7 +105,8 @@ test('실종 위치를 지정하면 검색 범위와 확인할 공고 수를 적
     status: '09:17 기준',
     count: 4,
     unit: '마리',
+    isRemaining: false,
   });
-  const { unit } = describeNearby({ ...nearby, answeredCount: 1 });
-  assert.equal(unit, '마리 남음');
+  const { isRemaining } = describeNearby({ ...nearby, answeredCount: 1 });
+  assert.equal(isRemaining, true);
 });

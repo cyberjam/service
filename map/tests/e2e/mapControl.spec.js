@@ -133,6 +133,22 @@ test('휴대폰을 돌리면 실종 위치가 현황판에 가리지 않게 다�
     .toBeGreaterThan(panel.x + panel.width);
 });
 
+test('확대해서 보다가 휴대폰을 돌려도 확대한 상태를 유지한다', async ({
+  map,
+  page,
+}) => {
+  const { width, height } = page.viewportSize();
+  await map.searchPlace(CROWDED_TOWN);
+  const zoomIn = page.getByRole('button', { name: '지도 확대' });
+  await zoomIn.click();
+  await zoomIn.click();
+  const zoomedWidth = await map.readSearchAreaWidth();
+  await page.setViewportSize({ width: height, height: width });
+  await page.waitForTimeout(500);
+  const turnedWidth = await map.readSearchAreaWidth();
+  expect(Math.abs(turnedWidth - zoomedWidth)).toBeLessThan(5);
+});
+
 test('핀을 눌러 연 카드는 그 공고만 보여 주고, 닫으면 보던 지도로 돌아간다', async ({
   map,
   page,

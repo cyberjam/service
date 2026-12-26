@@ -2,7 +2,7 @@ import { idsAnswered, VERDICT } from '../domain/verdict.js';
 import { JsonStorage } from './jsonStorage.js';
 import { withOwnAddress } from './knownAddresses.js';
 import { restoreState } from './searchState.js';
-import { isOtherPlace } from './visitedPlaces.js';
+import { isOtherSearch } from './visitedPlaces.js';
 
 const STORAGE_KEY = 'danyang-map-v1';
 
@@ -20,8 +20,7 @@ const collectOtherSearchIds = (state, saved) => {
   const addedIds = idsAnswered(saved.verdicts, VERDICT.CANDIDATE).filter(
     (id) => state.verdicts[id] !== VERDICT.CANDIDATE,
   );
-  const isFromOtherPlace = saved.place && isOtherPlace(state, saved.place);
-  const separatedIds = isFromOtherPlace
+  const separatedIds = isOtherSearch(state, saved)
     ? addedIds
     : addedIds.filter((id) => saved.otherSearchCandidateIds.includes(id));
   const keptIds = state.otherSearchCandidateIds.filter(

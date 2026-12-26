@@ -41,14 +41,20 @@ export class AddressBar {
 
   /** 사이트를 처음 열 때 주소에 담긴 조건을 적용한다 */
   openFirst() {
-    if (!this.#isReopenedApp) this.#open();
+    if (this.#isReopenedApp) return;
+    this.#open({ isOwnAddress: this.#app.backButton.isReopenedTab });
   }
 
-  /** 사이트를 연 채 주소창에 링크를 붙여 넣었을 때 */
+  /** 사이트를 연 채 주소창에 링크를 붙여 넣었거나, 그 뒤에 뒤로 가기로 돌아왔을 때 */
   watch() {
+    let isOwnAddress = false;
+    // hashchange 보다 먼저 온다. BackButton 이 남긴 표시가 있으면 돌아온 주소다
+    window.addEventListener('popstate', ({ state }) => {
+      isOwnAddress = state !== null;
+    });
     window.addEventListener('hashchange', () => {
       const previous = this.#store.state;
-      this.#open();
+      this.#open({ isOwnAddress });
       if (hasSameSearch(this.#store.state, previous)) return;
       this.#app.flyToSearchArea();
     });
@@ -56,24 +62,32 @@ export class AddressBar {
 
   /**
    * 이 기기에서 쓰거나 연 적이 있는 주소는 새로 받은 링크가 아니라 북마크로 보고,
-   * 그 뒤에 바꾼 조건을 유지한다.
+   * 그 뒤에 바꾼 조건을 유지한다. 이 탭이 쓴 주소(isOwnAddress)면 알리지 않고 그 조건으로 되돌린다.
    */
-  #open() {
+  #open({ isOwnAddress }) {
     const { hash } = window.location;
     const shared = fromShareHash(hash);
     if (!shared) return;
     const { catalog } = this.#app;
-    const isBookmark = isKnownAddress(this.#store.state, hash);
-    this.#store.update(rememberAddress(this.#store.state, hash));
     const { state } = this.#store;
     const searchChanges = applySharedSearch(catalog, state, shared);
-    if (isBookmark) this.#offer(searchChanges);
+    if (isOwnAddress) this.#return(searchChanges);
+    else if (isKnownAddress(state, hash)) this.#offer(searchChanges);
     else {
       this.#apply({
         ...searchChanges,
         ...addSharedCandidates(catalog, state, shared.candidateIds),
       });
     }
+    // 링크를 적용한 뒤에 기억해야, 되돌리기를 누른 사용자가 같은 링크를 다시 열 수 있다
+    this.#store.record(rememberAddress(this.#store.state, hash));
+  }
+
+  /** 다른 탭이 저장한 조건으로 열렸으면 이 탭의 조건으로 되돌린다 */
+  #return(searchChanges) {
+    const { state } = this.#store;
+    if (hasSameSearch(state, { ...state, ...searchChanges })) return;
+    this.#store.update(searchChanges);
   }
 
   /** 북마크에 담긴 조건이 저장된 조건과 다르면 알리고, 원하면 북마크의 조건으로 바꾼다 */

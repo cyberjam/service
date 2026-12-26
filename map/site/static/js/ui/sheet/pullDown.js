@@ -1,7 +1,12 @@
 /** 공고 상세나 크게 본 사진을 아래로 쓸어내려 닫기 */
 import { prefersReducedMotion } from '../dom.js';
 import { listenToTouch, positionOf } from '../touch.js';
-import { hasMoved, isDownward, isPulledEnough } from './pullDistance.js';
+import {
+  hasMoved,
+  isDownward,
+  isPulledEnough,
+  isReversed,
+} from './pullDistance.js';
 
 const SLIDE_MS = 180;
 
@@ -27,6 +32,9 @@ class Pull {
 
   #distance = 0;
 
+  /** 가장 많이 내렸을 때의 거리 */
+  #maxDistance = 0;
+
   /** 손을 뗀 뒤 화면을 옮기는 애니메이션 */
   #slide = null;
 
@@ -46,16 +54,17 @@ class Pull {
     // iOS 가 먼저 스크롤로 판단했으면 막을 수 없지만, 이미 맨 위라서 스크롤되지 않는다
     if (event.cancelable) event.preventDefault();
     this.#distance = Math.max(0, end.y - this.#start.y);
+    this.#maxDistance = Math.max(this.#maxDistance, this.#distance);
     // 3D 로 적어야 휴대폰에서 끊기지 않고 따라 내려간다
     this.#surface.style.transform = `translate3d(0, ${this.#distance}px, 0)`;
   }
 
-  /** 충분히 내렸으면 화면 아래로 내보낸 뒤 onClose 를 호출하고, 아니면 제자리로 되돌린다 */
+  /** 충분히 내렸으면 화면 아래로 내보낸 뒤 onClose 를 호출하고, 아니거나 위로 되돌리는 중이면 제자리에 둔다 */
   release({ type, timeStamp }, onClose) {
     if (this.#phase !== PHASE.PULLING) return;
     this.#phase = PHASE.IGNORED;
     const isClosing = type === 'touchend' && this.#isEnough(timeStamp);
-    if (isClosing) this.#slideTo('100%', onClose);
+    if (isClosing) this.#slideTo('100%', () => onClose(this.#surface));
     else this.#slideTo('0');
   }
 
@@ -73,8 +82,10 @@ class Pull {
   }
 
   #isEnough(time) {
+    const distance = this.#distance;
+    if (isReversed({ distance, maxDistance: this.#maxDistance })) return false;
     return isPulledEnough({
-      distance: this.#distance,
+      distance,
       durationMs: time - this.#startedAt,
       height: this.#surface.offsetHeight,
     });
@@ -105,7 +116,7 @@ class Pull {
  * @param {object} options
  * @param {(target: Element) => HTMLElement|null} options.findSurface
  *   터치한 요소에서 쓸어내릴 때 움직일 화면. 쓸어내릴 수 없으면 null
- * @param {() => void} options.onClose
+ * @param {(surface: HTMLElement) => void} options.onClose  내린 화면을 닫는다
  * @returns {() => void}  화면이 바뀌거나 닫힐 때 내리던 것을 취소하는 함수
  */
 export const listenToPullDown = (node, { findSurface, onClose }) => {

@@ -45,6 +45,10 @@ export class PanelFold {
   /** 현황판을 아래로 밀면 접고 위로 밀면 펼친다 */
   #connectSwipe() {
     let startY = null;
+    // 접은 현황판과 지도에 한 손가락씩 대고 축소할 수 있다
+    window.addEventListener('pointerdown', ({ isPrimary }) => {
+      if (!isPrimary) startY = null;
+    });
     this.#panel.addEventListener('pointerdown', (event) => {
       startY = canStartSwipe(event) ? event.clientY : null;
     });

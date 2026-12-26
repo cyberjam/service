@@ -53,7 +53,7 @@ const joinByPriority = (messages) =>
 const describeEmptyResult = ({ answeredCount, lostDay, firstDay }) => {
   if (answeredCount > 0) return `${answeredCount}마리 확인 완료`;
   const searchStart = findSearchStart(lostDay, firstDay);
-  return `${formatMonthDay(searchStart)} 이후 발견된 동물 없음`;
+  return `${formatMonthDay(searchStart)} 이후 발견되어 보호 중인 동물 없음`;
 };
 
 /** 갱신이 지연됐을 때는 언제 데이터인지 날짜까지 적는다 */
@@ -117,7 +117,7 @@ export const nextActions = (nearby) => {
   const guide = { label: '연락처·대응 방법', opensGuide: true };
   if (unansweredCount === 0) return { primary: guide, secondary: null };
   if (isTooEarly) {
-    const label = startLabel(nearby) || `공고 ${unansweredCount}마리 확인`;
+    const label = startLabel(nearby) || `공고 ${unansweredCount}건 확인`;
     return { primary: guide, secondary: { label, opensGuide: false } };
   }
   const defaultLabel = isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';

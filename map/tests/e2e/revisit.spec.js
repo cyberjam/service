@@ -87,6 +87,43 @@ test('북마크로 다시 열면 나중에 고친 조건을 유지하고, 링크
   expect(await readLossConditions(map)).toEqual(bookmarked);
 });
 
+test('다른 탭에서 다른 조건을 찾아도, 새로고침한 탭은 주소에 적힌 조건으로 열린다', async ({
+  map,
+  page,
+  context,
+}) => {
+  await selectLossConditions(map);
+  const address = page.url();
+  const conditions = await readLossConditions(map);
+
+  const otherMap = new MapPage(await context.newPage());
+  await otherMap.open();
+  await otherMap.speciesButton('고양이').click();
+  await otherMap.radiusButton(5).click();
+
+  await map.reload();
+  expect(await readLossConditions(map)).toEqual(conditions);
+  await expect(page).toHaveURL(address);
+  await expect(map.toast).toBeHidden();
+});
+
+test('링크를 열었다가 되돌린 뒤 같은 링크를 다시 열어도 적용한다', async ({
+  map,
+  page,
+}) => {
+  await selectLossConditions(map);
+  const familyLink = page.url().replace('radius=10', 'radius=5');
+  await map.radiusButton(30).click();
+
+  await map.open(familyLink);
+  await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 5km`);
+  await map.toast.getByRole('button', { name: '되돌리기' }).click();
+  await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 30km`);
+  await page.goto('about:blank');
+  await map.open(familyLink);
+  await expect(map.title).toHaveText(`${CROWDED_TOWN} 반경 5km`);
+});
+
 test('최근 2주 재생 중에 공유 링크를 열면 그 조건의 공고를 모두 보여 준다', async ({
   map,
   page,

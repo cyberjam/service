@@ -96,7 +96,7 @@ export class Sheet {
     });
     this.#cancelPull = listenToPullDown(node, {
       findSurface: (target) => this.#findPullSurface(target),
-      onClose: () => this.#leave(),
+      onClose: (surface) => this.#closePulled(surface),
     });
     keepZoomedTouchFromMap(node);
     watchPageZoom((isZoomed) =>
@@ -440,10 +440,17 @@ export class Sheet {
   #findPullSurface(target) {
     if (isPageZoomed()) return null;
     const enlargedPhoto = target.closest('.photo-viewer.enlarged');
-    if (enlargedPhoto) return enlargedPhoto;
+    // 넓은 화면에서는 크게 본 사진 옆에 카드가 보인다. 사진이 열려 있으면 사진만 내린다
+    if (this.#photoViewer?.isEnlarged) return enlargedPhoto;
     const scrollers = [this.#node, target.closest('.sheet-body')];
     const isScrolled = scrollers.some((scroller) => scroller?.scrollTop > 0);
     return isScrolled ? null : this.#node;
+  }
+
+  /** 내려가는 사이에 다른 화면이 닫혔을 수 있으므로, 지금 맨 위의 화면이 아니라 내린 화면을 닫는다 */
+  #closePulled(surface) {
+    if (surface === this.#node) this.close();
+    else if (this.#photoViewer?.isEnlarged) this.#photoViewer.shrink();
   }
 
   #onKeyDown(event) {

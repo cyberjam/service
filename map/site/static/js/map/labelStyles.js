@@ -33,7 +33,7 @@ const CITY_SHIFTS = [
 /** 실종 위치를 지정한 뒤에 다른 지역까지 보려고 축소했을 때도 어디인지 알 수 있어야 한다 */
 const PROVINCE = {
   font: '700 16px',
-  maxZoom: 8.7,
+  maxZoom: 8.5,
   shifts: CITY_SHIFTS,
   canCoverPins: ({ isSheetOpen }) => !isSheetOpen,
 };

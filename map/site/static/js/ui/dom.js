@@ -51,6 +51,7 @@ export const prefersReducedMotion = () => reducedMotion.matches;
 
 /** 클립보드 권한이 없는 브라우저에서 쓰는 예전 방식 */
 const copyWithSelection = (text) => {
+  const focused = document.activeElement;
   const field = element('textarea', 'copy-field');
   field.value = text;
   document.body.append(field);
@@ -61,6 +62,7 @@ const copyWithSelection = (text) => {
     return false;
   } finally {
     field.remove();
+    focused?.focus({ preventScroll: true });
   }
 };
 

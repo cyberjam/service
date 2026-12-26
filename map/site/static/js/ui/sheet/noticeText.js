@@ -131,7 +131,7 @@ export const afterPeriodNote = (notice) =>
 export const describeLastNotice = (unansweredCount) =>
   unansweredCount === 0
     ? '마지막 공고예요'
-    : `마지막 공고예요. 답하지 않은 공고가 ${unansweredCount}마리 있어요`;
+    : `마지막 공고예요. 답하지 않은 공고가 ${unansweredCount}건 있어요`;
 
 // ── 공유 메시지 ────────────────────────────────────────────
 

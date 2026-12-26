@@ -111,9 +111,12 @@ test('확인할 공고가 없으면 이유를 먼저 알린다', () => {
   );
   assert.equal(
     emptyStatus({ lostDay: '20261220' }),
-    '12월 19일 이후 발견된 동물 없음 · 09:17 기준',
+    '12월 19일 이후 발견되어 보호 중인 동물 없음 · 09:17 기준',
   );
-  assert.equal(emptyStatus(), '11월 25일 이후 발견된 동물 없음 · 09:17 기준');
+  assert.equal(
+    emptyStatus(),
+    '11월 25일 이후 발견되어 보호 중인 동물 없음 · 09:17 기준',
+  );
 });
 
 const summarize = (records, overrides) => {
@@ -202,7 +205,7 @@ test('확인할 공고가 없거나 실종 직후면 대응 방법을 먼저 권
   assert.deepEqual(buttonsFor({ unansweredCount: 0 }), [guide]);
   assert.deepEqual(buttonsFor({ isTooEarly: true }), [
     guide,
-    { label: '공고 12마리 확인', opensGuide: false },
+    { label: '공고 12건 확인', opensGuide: false },
   ]);
 });
 

@@ -202,7 +202,7 @@ test('마지막 공고에서 더 넘기면 알려 주고, 답하면 답하지 �
   await page.locator('.thumb').last().click();
   await swipeText(page, [-80, 0]);
   await expect(map.toast).toHaveText(
-    `마지막 공고예요. 답하지 않은 공고가 ${count}마리 있어요`,
+    `마지막 공고예요. 답하지 않은 공고가 ${count}건 있어요`,
   );
 
   await map.answer('보류');

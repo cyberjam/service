@@ -13,6 +13,9 @@ export class BackButton {
 
   #onBack;
 
+  /** 새로고침했거나 방문 기록으로 돌아온 탭인지. 새로 연 링크나 북마크에는 표시가 없다 */
+  isReopenedTab = window.history.state !== null;
+
   /** @param {() => void} onBack  뒤로 가기로 이전 기록에 돌아왔을 때 */
   constructor(onBack) {
     this.#onBack = onBack;

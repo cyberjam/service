@@ -176,7 +176,7 @@ test('같아요로 응답하면 전화할 때 필요한 정보를 안내한다',
   ).toBeVisible();
 });
 
-test('마지막 후보에서는 다음 공고 대신 보류를 보여 준다', async ({
+test('마지막 후보에서 같은 자리를 다시 눌러도 후보로 남는다', async ({
   map,
   page,
 }) => {
@@ -195,8 +195,12 @@ test('마지막 후보에서는 다음 공고 대신 보류를 보여 준다', a
   await page.getByRole('button', { name: '우리 아이 후보 2마리' }).click();
   await showNext();
   await expect(map.sheetTitle).toContainText('우리 아이 후보 2 / 2');
-  await expect(footer.getByRole('button', { name: '보류' })).toBeVisible();
-  await expect(nextButton).toBeHidden();
+  await map.waitForDoubleTapGuard();
+  await footer.getByRole('button', { name: '마치기' }).click();
+  await expect(map.sheet).toBeHidden();
+  await expect(
+    page.getByRole('button', { name: '우리 아이 후보 2마리' }),
+  ).toBeVisible();
 });
 
 test('모든 공고에 응답하면 확인 완료와 대응 방법을 보여 준다', async ({

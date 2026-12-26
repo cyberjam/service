@@ -160,15 +160,16 @@ const createBody = (app, session, photo) => {
 
 /**
  * 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다.
- * 더 볼 공고가 없으면 '보류'를 그대로 둔다.
+ * 같은 자리를 이어서 누르다가 후보 표시가 바뀌지 않게, 목록의 마지막에서는 '보류' 대신 '마치기'를 둔다.
  */
 const createAnswerButtons = (app, session, { onAnswer, onNext }) => {
   const { current: notice, upcoming } = session;
   const isCalling = isCandidate(app, notice);
+  const canGoOn = isCalling && session.total > 1;
   return [
     button('answer-no', '우리 아이 아니에요', () => onAnswer(VERDICT.REJECTED)),
-    isCalling && upcoming
-      ? button('answer-hold', '다음 공고', onNext)
+    canGoOn
+      ? button('answer-hold', upcoming ? '다음 공고' : '마치기', onNext)
       : button('answer-hold', '보류', () => onAnswer(VERDICT.HELD)),
     isCalling
       ? createCallLink(app, notice, { className: 'answer-yes' })

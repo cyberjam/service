@@ -2,7 +2,8 @@ import { expect } from '@playwright/test';
 
 import { addDays, today } from '../../../site/static/js/domain/dates.js';
 
-const DOUBLE_TAP_GUARD_MS = 950;
+/** 렌더링이 끝난 뒤부터 0.8초를 재므로, 느린 컴퓨터에서도 지나가게 여유를 둔다 */
+const DOUBLE_TAP_GUARD_MS = 1200;
 
 /** 알림을 띄운 조작에서 이어진 클릭은 무시한다(toast.js) */
 const SAME_PRESS_MS = 350;

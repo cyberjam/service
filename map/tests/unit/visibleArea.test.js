@@ -110,6 +110,9 @@ test('현황판을 접어도 가운데 근처의 실종 위치를 기준으로 �
     x: 195,
     y: 355,
   });
+  // 다른 곳을 가운데 두고 확대하는 중이다
+  const dragged = { x: 85, y: 256 };
+  assert.notEqual(zoomAnchor(foldedPhone, dragged), dragged);
 });
 
 test('공고 상세가 아래에 있으면 핀을 검색창과 공고 상세 사이에 둔다', () => {

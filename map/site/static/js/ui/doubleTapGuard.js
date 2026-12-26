@@ -65,6 +65,10 @@ export class DoubleTapGuard {
     const isInArea =
       this.#guardedArea !== null &&
       event.target.closest(this.#guardedArea) !== null;
-    return isInArea || isNear(this.#lastTap, positionOf(event));
+    // 키보드로 누른 click 은 좌표가 늘 (0, 0)이라 자리를 비교할 수 없다
+    const isKeyboard = event.detail === 0;
+    return (
+      isInArea || (!isKeyboard && isNear(this.#lastTap, positionOf(event)))
+    );
   }
 }

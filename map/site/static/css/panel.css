@@ -145,6 +145,7 @@
 
 #overview-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 10px;
 }
@@ -163,7 +164,7 @@
 }
 
 #overview-actions .primary-button {
-  flex: 1;
+  flex: 1 0 150px;
 }
 
 /* ── 재생 날짜 막대 ── 지난 구간(--replay-progress)까지 색을 채운다 */
@@ -246,11 +247,19 @@
 }
 
 /* 현황판을 스크롤해도 주요 버튼은 늘 아래에 보인다. 현황판의 아래쪽 여백은 이 줄이 갖는다 */
+#overview-actions,
 #nearby-controls > :last-child {
   position: sticky;
   bottom: 0;
   padding-bottom: 10px;
   background: var(--color-surface);
+}
+
+/* 화면을 150% 이상 확대하면 이 줄이 종류와 실종일을 가리므로 함께 스크롤한다 */
+@media (max-width: 280px) {
+  #nearby-controls > :last-child {
+    position: static;
+  }
 }
 
 /* 선택지가 늘어 자리가 모자라면 글자를 세로로 쪼개는 대신 다음 줄로 내린다 */
@@ -373,6 +382,11 @@
 
   .folded #panel-count {
     font-size: var(--text-strong);
+  }
+
+  /* '남음'을 숨겨 제목의 반경이 잘리지 않게 한다 */
+  .folded #panel-count span {
+    display: none;
   }
 
   /* 전체 공고 수는 위쪽 '전체' 칩에도 있으므로 버튼에 자리를 준다 */

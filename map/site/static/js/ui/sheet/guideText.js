@@ -13,7 +13,8 @@ const describeReviewed = (situation) => {
   const { area, animal, answeredCount, vagueAnsweredCount } = situation;
   return joinText(
     `${area} 내 ${animal} ${answeredCount}마리를 모두 확인했어요.`,
-    vagueAnsweredCount > 0 && `(위치 불명확 ${vagueAnsweredCount}마리 포함)`,
+    vagueAnsweredCount > 0 &&
+      `(정확한 위치를 모르는 ${vagueAnsweredCount}마리 포함)`,
   );
 };
 

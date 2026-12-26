@@ -16,7 +16,8 @@ export const describeNearby = (nearby) => ({
   title: describeArea(nearby.place, nearby.radiusKm),
   status: nearbyStatus(nearby),
   count: nearby.unansweredCount,
-  unit: nearby.answeredCount > 0 ? `${UNIT} 남음` : UNIT,
+  unit: UNIT,
+  isRemaining: nearby.answeredCount > 0,
 });
 
 /** 오늘과 어제는 날짜 대신 이름으로 부른다 */

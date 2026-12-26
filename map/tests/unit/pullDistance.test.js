@@ -5,6 +5,7 @@ import {
   hasMoved,
   isDownward,
   isPulledEnough,
+  isReversed,
 } from '../../site/static/js/ui/sheet/pullDistance.js';
 
 const START = { x: 200, y: 300 };
@@ -31,7 +32,12 @@ test('천천히 내리면 높이의 4분의 1을 넘어야 닫는다', () => {
 });
 
 test('빠르게 쓸어내리면 조금만 내려도 닫지만, 스친 정도로는 닫지 않는다', () => {
-  const durationMs = 100;
+  const durationMs = 50;
   assert.equal(isPulledEnough({ distance: 60, durationMs, height }), true);
   assert.equal(isPulledEnough({ distance: 30, durationMs, height }), false);
+});
+
+test('위로 되돌리는 중에 놓은 것을 구분한다', () => {
+  assert.equal(isReversed({ distance: 180, maxDistance: 300 }), true);
+  assert.equal(isReversed({ distance: 297, maxDistance: 300 }), false);
 });

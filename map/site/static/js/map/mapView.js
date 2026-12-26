@@ -71,7 +71,7 @@ export class MapView {
 
   #touches;
 
-  /** 마지막으로 맞춘 범위나 위치와 그때의 화면 크기 */
+  /** 마지막으로 맞춘 범위나 위치와 그때의 화면 크기, 줌 */
   #fitted = null;
 
   /** 공고 상세가 열려 있는 동안 가리지 않게 유지할 위치. 그 뒤에 지도를 옮기면 null */
@@ -132,9 +132,8 @@ export class MapView {
   /** 한국 전체가 보이게 맞춘다 */
   showCountry(motion) {
     const bounds = L.latLngBounds(COUNTRY_BOUNDS);
-    this.#fitted = { target: bounds, size: this.leaflet.getSize() };
     const padding = countryPadding(this.#screen);
-    this.#moveTo(this.#viewFitting(bounds, padding), motion);
+    this.#fit(bounds, this.#viewFitting(bounds, padding), motion);
   }
 
   /**
@@ -143,13 +142,17 @@ export class MapView {
    * @param {{ animate: boolean }} [motion]
    */
   showSearchArea({ place, radiusKm, extraPoints = [] }, motion) {
-    this.#fitted = { target: place, size: this.leaflet.getSize() };
     const diameter = 2 * radiusKm * METERS_PER_KM;
     const bounds = L.latLng(place).toBounds(diameter);
     extraPoints.forEach((point) => bounds.extend(point));
     const padding = searchAreaPadding(this.#screen);
     const limits = { maxZoom: SEARCH_AREA_MAX_ZOOM };
-    this.#moveTo(this.#viewFitting(bounds, padding, limits), motion);
+    this.#fit(place, this.#viewFitting(bounds, padding, limits), motion);
+  }
+
+  #fit(target, view, motion) {
+    this.#fitted = { target, size: this.leaflet.getSize(), zoom: view.zoom };
+    this.#moveTo(view, motion);
   }
 
   /** 한 핀에 묶인 공고를 확대해서 나눌 수 있는지 */
@@ -376,9 +379,10 @@ export class MapView {
 
   #requestRefit = () => this.leaflet.fire(REFIT_NEEDED);
 
-  /** 창 크기가 바뀌어 맞춘 자리가 어긋났는지. 맞춘 범위가 바뀌기 전에도 뒤에도 보이지 않으면 그대로 둔다 */
+  /** 창 크기가 바뀌어 맞춘 자리가 어긋났는지. 사용자가 줌을 바꿨거나 맞춘 범위가 바뀌기 전에도 뒤에도 보이지 않으면 그대로 둔다 */
   #isOutdated({ center, zoom, size: before }) {
-    const { target, size: fitted } = this.#fitted;
+    const { target, size: fitted, zoom: fittedZoom } = this.#fitted;
+    if (zoom !== fittedZoom) return false;
     const now = this.leaflet.getSize();
     if (!isFitOutdated({ fitted, before, now })) return false;
     const middle = this.leaflet.project(center, zoom);
