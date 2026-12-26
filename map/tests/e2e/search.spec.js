@@ -1,5 +1,6 @@
 import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
+import { centerOf, drag } from './support/touch.js';
 
 test('동 이름으로 실종 위치를 지정하면 주변 공고를 보여 준다', async ({
   map,
@@ -95,4 +96,31 @@ test('지도를 오른쪽 클릭해 실종 위치를 지정할 수 있다', asyn
   await page.mouse.click(60, 400, { button: 'right' });
   await expect(map.title).toHaveText(/근처 반경 \d+km$/);
   await expect(map.toast).toContainText('실종 위치를 지정했어요');
+});
+
+test('조건 칩을 옆으로 밀면 가려진 칩이 보인다', async ({ map, page }) => {
+  const chips = page.locator('#filter-chips .chip');
+  const swipeToEnd = async () => {
+    const [x, y] = await centerOf(chips.first());
+    const start = [x + 180, y];
+    await drag(page, { from: start, to: [start[0] - 280, y] });
+    await drag(page, { from: start, to: [start[0] - 280, y] });
+    await expect(chips.last()).toBeInViewport({ ratio: 1 });
+  };
+  await swipeToEnd();
+  await map.searchPlace(CROWDED_TOWN);
+  await swipeToEnd();
+});
+
+test('PC 에서 칩 옆의 빈 자리는 지도로 이어진다', async ({ map, page }) => {
+  await map.waitUntilReady();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const chips = page.locator('#filter-chips .chip');
+  const [, y] = await centerOf(chips.last());
+  const isMap = await page.evaluate(
+    (top) => document.elementFromPoint(380, top).closest('#map') !== null,
+    y,
+  );
+  expect(isMap).toBe(true);
+  await chips.first().click();
 });

@@ -110,18 +110,17 @@
   cursor: default;
 }
 
-/* ── 조건 선택 ── 화면 끝까지 이어 옆으로 넘길 수 있음을 드러낸다. 칩 사이에서는 지도를 움직인다 */
-
-#top-bar > #filter-chips {
-  pointer-events: none;
-}
+/* ── 조건 선택 ── 화면 끝까지 이어 옆으로 넘길 수 있음을 드러낸다. 칩이 없는 자리에서는 지도를 움직인다 */
 
 #filter-chips {
   display: flex;
+  justify-self: start;
+  max-width: calc(100% + var(--edge-left) + var(--edge-right));
   gap: 6px;
   margin: 0 calc(-1 * var(--edge-right)) 0 calc(-1 * var(--edge-left));
   padding: 2px var(--edge-right) 8px var(--edge-left);
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
@@ -130,7 +129,6 @@
 }
 
 .chip {
-  pointer-events: auto;
   position: relative;
   display: inline-flex;
   flex: none;
@@ -194,8 +192,18 @@
     width: var(--panel-width);
   }
 
+  /* 줄바꿈하면 상자가 패널 너비를 다 차지하므로 빈 자리는 지도로 넘긴다 */
+  #top-bar > #filter-chips {
+    pointer-events: none;
+  }
+
+  .chip {
+    pointer-events: auto;
+  }
+
   #filter-chips {
     flex-wrap: wrap;
+    max-width: none;
     margin: 0;
     padding: 0;
     overflow: visible;
@@ -218,6 +226,7 @@
 
   /* 실종 위치를 지정하면 현황판이 검색창 바로 아래까지 높아진다. 칩은 그 오른쪽에 둔다 */
   #app:has(#nearby-controls:not([hidden])) #filter-chips {
+    max-width: calc(100% - var(--panel-width) + var(--edge-right));
     margin-left: var(--panel-width);
   }
 }
