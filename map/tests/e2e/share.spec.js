@@ -33,6 +33,23 @@ test('지도를 공유하면 실종 조건을 적은 글과 주소를 함께 보
   expect(address).toBe(page.url());
 });
 
+test('실종일을 이전으로만 지정하면 공유하는 글에도 그렇게 적고, 다시 열어도 유지한다', async ({
+  page,
+}) => {
+  const { map, sharedTexts } = await openNearbyMap(page);
+  const earlier = map.lostDaySelect.locator('option').last();
+  const label = await earlier.textContent();
+  expect(label).toMatch(/^\d+월 \d+일 이전$/);
+  await map.lostDaySelect.selectOption(label);
+  await page.getByRole('button', { name: '지도 공유' }).click();
+  await expect.poll(() => sharedTexts).toHaveLength(1);
+  expect(sharedTexts[0]).toContain(`연남동에서 ${label}에 실종된`);
+
+  await map.reload();
+  await expect(map.lostDaySelect.locator('option:checked')).toHaveText(label);
+  await expect(page.locator('#lost-day')).toHaveText(/\d+\/\d+ 이전 실종/);
+});
+
 test('카드를 보는 동안에는 공유 버튼이 그 공고를 보낸다', async ({ page }) => {
   const { map, sharedTexts } = await openNearbyMap(page);
   await map.startReview();

@@ -11,6 +11,7 @@ import {
 import {
   acknowledgeNotice,
   addSharedCandidates,
+  answerNotice,
   applySharedSearch,
   clearFilters,
   clearPlace,
@@ -110,6 +111,7 @@ test('실종 위치를 초기화하면 응답은 남기고 조건과 주소 기�
   const kept = {
     verdicts: { 1: 'candidate' },
     candidateDetails: { 1: { noticeNo: '예시-1' } },
+    otherSearchCandidateIds: ['1'],
   };
   const state = createState({
     ...kept,
@@ -121,35 +123,117 @@ test('실종 위치를 초기화하면 응답은 남기고 조건과 주소 기�
   assert.deepEqual(clearPlace(state), createState(kept));
 });
 
-/** 실종 조건을 저장해 둔 기기에서 링크를 열면 남는 조건 */
-const openLinkOn = (saved, link) => {
-  const changes = applySharedSearch(createCatalog([]), saved, reopenLink(link));
-  const { species, lostDay, appearance } = { ...saved, ...changes };
-  return { species, lostDay, ...appearance };
-};
+/** 실종 조건을 저장해 둔 기기에서 링크를 연 뒤의 상태 */
+const openLinkOn = (saved, link) => ({
+  ...saved,
+  ...applySharedSearch(createCatalog([]), saved, reopenLink(link)),
+});
+
+const searchConditionsOf = ({ species, lostDay, appearance }) => ({
+  species,
+  lostDay,
+  ...appearance,
+});
 
 test('위치가 같은 링크는 담긴 조건만 바꾸고, 위치가 다르면 모두 바꾼다', () => {
   const kept = { species: 'dog', lostDay: '20261224' };
   const appearance = { color: 'white', size: 'small', age: '', sex: '' };
   const poodle = { ...appearance, breed: '푸들' };
   const saved = createState({ place: YEONNAM, ...kept, appearance: poodle });
+  const open = (link) => searchConditionsOf(openLinkOn(saved, link));
 
-  assert.deepEqual(openLinkOn(saved, { place: YEONNAM }), {
-    ...kept,
-    ...poodle,
-  });
-  assert.deepEqual(openLinkOn(saved, { place: YEONNAM, species: 'cat' }), {
+  assert.deepEqual(open({ place: YEONNAM }), { ...kept, ...poodle });
+  assert.deepEqual(open({ place: YEONNAM, species: 'cat' }), {
     ...kept,
     ...poodle,
     species: 'cat',
     size: '',
     breed: '',
   });
-  assert.deepEqual(openLinkOn(saved, { place: NEXT_TOWN }), {
+  assert.deepEqual(open({ place: NEXT_TOWN }), {
     species: null,
     lostDay: '',
     ...NO_APPEARANCE,
   });
+});
+
+test('링크의 실종일은 이전으로만 지정했는지까지 함께 적용한다', () => {
+  const earlier = { lostDay: '20261118', isLostEarlier: true };
+  const saved = createState({ place: YEONNAM, ...earlier });
+  const open = (link) => {
+    const { lostDay, isLostEarlier } = openLinkOn(saved, link);
+    return { lostDay, isLostEarlier };
+  };
+  const exact = { lostDay: '20261220', isLostEarlier: false };
+  assert.deepEqual(open({ place: YEONNAM }), earlier);
+  assert.deepEqual(open({ place: YEONNAM, ...exact }), exact);
+  assert.deepEqual(open({ place: NEXT_TOWN, ...earlier }), earlier);
+  assert.deepEqual(open({ place: NEXT_TOWN }), {
+    lostDay: '',
+    isLostEarlier: false,
+  });
+});
+
+/** 이 상태의 주소에 담기는 우리 아이 후보 */
+const sharedCandidateIds = (state) => reopenLink(state).candidateIds;
+
+test('다른 위치의 링크를 열면 그 전에 표시한 후보는 남기되 주소에는 담지 않는다', () => {
+  const saved = createState({
+    place: YEONNAM,
+    verdicts: { 1: 'candidate', 2: 'candidate' },
+  });
+  const opened = openLinkOn(saved, {
+    place: NEXT_TOWN,
+    verdicts: { 2: 'candidate' },
+  });
+  assert.deepEqual(opened.verdicts, saved.verdicts);
+  assert.deepEqual(sharedCandidateIds(opened), ['2']);
+  // 받은 링크를 다시 열거나 위치를 조정해도 섞이지 않는다
+  assert.deepEqual(
+    sharedCandidateIds(openLinkOn(opened, { place: NEXT_TOWN })),
+    ['2'],
+  );
+  assert.deepEqual(
+    sharedCandidateIds(visit(createCatalog([]), opened, [SECOND_TOWN])),
+    ['2'],
+  );
+});
+
+test('실종 위치를 직접 바꾸거나 같은 위치의 링크를 열면 후보를 계속 주소에 담는다', () => {
+  const saved = createState({ place: YEONNAM, verdicts: { 1: 'candidate' } });
+  const moved = visit(createCatalog([]), saved, [NEXT_TOWN]);
+  assert.deepEqual(sharedCandidateIds(moved), ['1']);
+  const reopened = openLinkOn(saved, { place: YEONNAM });
+  assert.deepEqual(sharedCandidateIds(reopened), ['1']);
+});
+
+test('실종 위치가 없을 때 연 링크는 마지막으로 지정했던 위치와 비교한다', () => {
+  const marked = createState({ verdicts: { 1: 'candidate' } });
+  const cleared = visit(createCatalog([]), marked, [YEONNAM, null]);
+  const openLink = (saved, place) =>
+    sharedCandidateIds(openLinkOn(saved, { place }));
+  assert.deepEqual(openLink(cleared, NEXT_TOWN), []);
+  assert.deepEqual(openLink(cleared, YEONNAM), ['1']);
+  // 한 번도 지정하지 않았으면 같은 동물을 찾는 것으로 본다
+  assert.deepEqual(openLink(marked, YEONNAM), ['1']);
+});
+
+test('다른 위치의 링크를 열기 전에 표시한 후보도 다시 표시하면 주소에 담는다', () => {
+  const [notice] = createCatalog([createRecord()]).notices;
+  const state = createState({
+    place: YEONNAM,
+    verdicts: { [notice.id]: VERDICT.CANDIDATE },
+    otherSearchCandidateIds: [notice.id],
+  });
+  const answer = (verdict) => ({
+    ...state,
+    ...answerNotice(state, notice, verdict),
+  });
+  assert.deepEqual(sharedCandidateIds(answer(VERDICT.CANDIDATE)), [notice.id]);
+  // 다른 답으로 바꿨다가 되돌린 것은 다시 표시한 것이 아니다
+  const rejected = answer(VERDICT.REJECTED);
+  const undone = recordVerdict(rejected, notice, VERDICT.CANDIDATE);
+  assert.deepEqual(sharedCandidateIds({ ...rejected, ...undone }), []);
 });
 
 test('목록에서 사라진 공고는 기억에서 지운다', () => {

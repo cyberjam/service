@@ -152,6 +152,27 @@ test('링크로 우리 아이 후보도 전달하고, 받는 쪽의 응답은 �
   await familyContext.close();
 });
 
+test('다른 위치의 링크를 열면 전에 표시한 후보를 주소에서 빼고, 되돌리면 다시 담는다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(TOWN_WITH_CLOSED_NOTICE);
+  const otherFamilyLink = page.url().replace('radius=10', 'radius=5');
+  await map.searchPlace(CROWDED_TOWN);
+  await map.startReview();
+  await map.answer('우리 아이 같아요');
+  await map.closeSheet();
+  await expect(page).toHaveURL(/candidates=/);
+  const ownAddress = page.url();
+
+  await map.open(otherFamilyLink);
+  await expect(map.title).toContainText(TOWN_WITH_CLOSED_NOTICE);
+  await expect(page).not.toHaveURL(/candidates=/);
+  await expect(candidateButton(page)).toBeVisible();
+  await undoButton(map).click();
+  await expect(page).toHaveURL(ownAddress);
+});
+
 test('제외한 공고를 한 마리씩 취소하고, 모두 복원한 뒤에도 되돌릴 수 있다', async ({
   map,
   page,

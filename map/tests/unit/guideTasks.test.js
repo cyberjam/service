@@ -44,6 +44,12 @@ test('재확인 항목은 갱신 주기와 다시 방문하는 방법을 안내�
   const inApp = describeRecheck(createSituation({ isInAppBrowser: true }));
   assert.match(inApp.text, /‘나와의 채팅’에 보내 두면/);
   assert.doesNotMatch(inApp.text, /북마크/);
+
+  const opened = describeRecheck(createSituation({ isHomeScreenApp: true }));
+  assert.equal(
+    opened.text,
+    `공고는 ${REFRESH_SCHEDULE_TEXT} 갱신돼요. 주말·연휴에는 공고 등록이 지연돼요.`,
+  );
 });
 
 test('공식 사이트 링크는 위쪽 버튼에 없을 때만 넣는다', () => {

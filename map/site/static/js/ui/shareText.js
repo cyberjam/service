@@ -1,8 +1,8 @@
 /** 지도를 공유할 때 주소 앞에 붙이는 글 */
-import { formatMonthDay } from '../domain/dates.js';
 import { withParticle } from '../domain/korean.js';
 import { SPECIES, SPECIES_LABEL } from '../domain/notice.js';
 import { PLACE_TYPE } from '../domain/place.js';
+import { describeLostDay } from './lostDayText.js';
 
 const INTRODUCTION =
   '전국 보호소의 공고를 발견 위치에 표시하는 지도예요. 반려동물을 잃어버렸다면 주변 공고를 확인해 보세요.';
@@ -15,10 +15,17 @@ const describeLostPlace = ({ type, district, name }) =>
 const describePet = (species) =>
   species && species !== SPECIES.OTHER ? SPECIES_LABEL[species] : '반려동물';
 
-/** @param {{ place, lostDay, species }} state  실종 위치를 지정하지 않았으면 지도를 소개한다 */
-export const composeMapMessage = ({ place, lostDay, species }) => {
+/** '12월 26일 실종된', '11월 18일 이전에 실종된'. 실종일을 모르면 '실종된' */
+const describeLoss = (state) => {
+  if (!state.lostDay) return '실종된';
+  const particle = state.isLostEarlier ? '에' : '';
+  return `${describeLostDay(state)}${particle} 실종된`;
+};
+
+/** @param {{ place, lostDay, isLostEarlier, species }} state  실종 위치를 지정하지 않았으면 지도를 소개한다 */
+export const composeMapMessage = (state) => {
+  const { place, species } = state;
   if (!place) return INTRODUCTION;
-  const lostOn = lostDay ? `${formatMonthDay(lostDay)} ` : '';
   const pet = withParticle(describePet(species), '을', '를');
-  return `${describeLostPlace(place)}에서 ${lostOn}실종된 ${pet} 찾고 있어요. 주변 보호소 공고를 함께 확인해 주세요.`;
+  return `${describeLostPlace(place)}에서 ${describeLoss(state)} ${pet} 찾고 있어요. 주변 보호소 공고를 함께 확인해 주세요.`;
 };

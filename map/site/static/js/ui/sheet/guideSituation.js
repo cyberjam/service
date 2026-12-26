@@ -4,7 +4,7 @@ import { formatMonthDay } from '../../domain/dates.js';
 import { earliestFoundDay } from '../../domain/foundDay.js';
 import { SPECIES_LABEL } from '../../domain/notice.js';
 import { describeArea } from '../../domain/place.js';
-import { isInAppBrowser } from '../homeScreen.js';
+import { isHomeScreenApp, isInAppBrowser } from '../homeScreen.js';
 
 /** 공고 확인이 진행된 단계 */
 export const STAGE = {
@@ -41,6 +41,7 @@ export const STAGE = {
  * @property {string} searchStartText  검색에 포함된 첫 발견일 '12월 17일'
  * @property {string} collectedText  '12월 25일 08:36'
  * @property {boolean} isInAppBrowser  카카오톡 같은 앱 안에서 열었는지
+ * @property {boolean} isHomeScreenApp  홈 화면에 추가해 앱처럼 열었는지
  */
 
 /**
@@ -149,5 +150,6 @@ export const readSituation = (app) => {
       : null,
     isFieldSearchFirst: coverage.isJustLost && responses.candidateCount === 0,
     isInAppBrowser: isInAppBrowser(),
+    isHomeScreenApp: isHomeScreenApp(),
   };
 };

@@ -44,6 +44,7 @@ const toCallCenterRegion = (district) => {
  */
 export const findCallCenter = (district) => {
   const region = toCallCenterRegion(district);
-  const callCenter = CALL_CENTERS[region];
-  return callCenter ? { name: `${region} 민원 전화`, ...callCenter } : null;
+  // 링크에서 온 값이라 'constructor' 같은 단어일 수도 있다
+  if (!Object.hasOwn(CALL_CENTERS, region)) return null;
+  return { name: `${region} 민원 전화`, ...CALL_CENTERS[region] };
 };

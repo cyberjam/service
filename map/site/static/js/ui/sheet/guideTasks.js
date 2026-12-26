@@ -57,15 +57,21 @@ export const COMMUNITY_POST = {
   ),
 };
 
+/** 다시 여는 방법. 홈 화면에서 열었으면 이미 알고 있어 안내하지 않는다 */
+const describeReopening = ({ isHomeScreenApp, isInAppBrowser }) => {
+  if (isHomeScreenApp) return '';
+  return isInAppBrowser
+    ? KEEP_LINK_ADVICE
+    : '이 페이지를 북마크하거나 홈 화면에 추가하면 다음 방문 때 신규 공고부터 보여 드려요.';
+};
+
 /** 다시 방문하도록 갱신 주기와 저장 방법을 안내한다 */
 export const describeRecheck = (situation) => ({
   title: '신규 공고 재확인',
   text: joinText(
     `공고는 ${REFRESH_SCHEDULE_TEXT} 갱신돼요.`,
     '주말·연휴에는 공고 등록이 지연돼요.',
-    situation.isInAppBrowser
-      ? KEEP_LINK_ADVICE
-      : '이 페이지를 북마크하거나 홈 화면에 추가하면 다음 방문 때 신규 공고부터 보여 드려요.',
+    describeReopening(situation),
   ),
   // 위쪽 버튼에 같은 링크가 있으면 반복하지 않는다
   links: hasOfficialSiteLink(situation)

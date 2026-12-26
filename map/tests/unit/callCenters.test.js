@@ -25,4 +25,7 @@ test('확인한 번호가 없는 지역과 알 수 없는 지역에는 없다', 
   assert.equal(findCallCenter('충북 청주시'), null);
   assert.equal(findCallCenter('전북 전주시'), null);
   assert.equal(findCallCenter(''), null);
+  ['constructor', 'toString', '__proto__'].forEach((district) =>
+    assert.equal(findCallCenter(district), null, district),
+  );
 });

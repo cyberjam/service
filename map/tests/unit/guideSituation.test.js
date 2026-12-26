@@ -18,6 +18,9 @@ import {
 } from './support/fixtures.js';
 import { createSituation } from './support/guideSituation.js';
 
+/** 홈 화면에서 열었는지 확인하는 브라우저 기능. Node 에는 없다 */
+globalThis.window = { matchMedia: () => ({ matches: false }) };
+
 beforeEach(freezeToday);
 afterEach(() => mock.timers.reset());
 

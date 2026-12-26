@@ -12,6 +12,7 @@ import { ZoomSteps } from './map/zoomSteps.js';
 import { EVENTS } from './state/metrics.js';
 import {
   acknowledgeNotice,
+  answerNotice,
   clearFilters,
   clearPlace,
   clearRejected,
@@ -136,9 +137,11 @@ export class App {
     this.#updateAndFit(selectSpecies(this.catalog, this.state, species));
   }
 
-  setLostDay(lostDay) {
+  /** @param {{ lostDay: string, isLostEarlier: boolean }} selection */
+  setLostDay(selection) {
     this.closeSheet();
-    this.#updateAndFit(selectLostDay(this.catalog, this.state, lostDay));
+    this.#updateAndFit(selectLostDay(this.catalog, this.state, selection));
+    const { lostDay } = selection;
     const { firstDay } = this.catalog.meta;
     if (lostDay && lostDay < firstDay) {
       this.toast(`${formatMonthDay(firstDay)} 이후에 발견된 동물만 있어요`);
@@ -246,7 +249,7 @@ export class App {
   }
 
   answer(notice, verdict) {
-    this.#store.update(recordVerdict(this.state, notice, verdict));
+    this.#store.update(answerNotice(this.state, notice, verdict));
     if (verdict === VERDICT.CANDIDATE) this.metrics.track(EVENTS.CANDIDATE);
   }
 

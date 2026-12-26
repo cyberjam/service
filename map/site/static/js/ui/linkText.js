@@ -1,14 +1,18 @@
 /** 공유 링크나 북마크를 열었을 때의 알림. 바뀐 것이 없으면 '' */
-import { formatMonthDay } from '../domain/dates.js';
 import { SPECIES_LABEL } from '../domain/notice.js';
 import { isSamePosition, shortPlaceName } from '../domain/place.js';
 import { idsAnswered, VERDICT } from '../domain/verdict.js';
 import { hasSameSearch } from '../state/shareLink.js';
+import { describeLostDay } from './lostDayText.js';
 
 const describeSpecies = (species) => SPECIES_LABEL[species] ?? '종류 미지정';
 
-const describeLostDay = (lostDay) =>
-  lostDay ? `${formatMonthDay(lostDay)} 실종` : '실종일 미지정';
+const describeLoss = (state) =>
+  state.lostDay ? `${describeLostDay(state)} 실종` : '실종일 미지정';
+
+const hasSameLostDay = (saved, linked) =>
+  saved.lostDay === linked.lostDay &&
+  saved.isLostEarlier === linked.isLostEarlier;
 
 /** 저장된 조건 중에서 링크와 다른 것. 위치가 다르면 나머지는 적지 않는다 */
 const describeDifference = (saved, linked) => {
@@ -17,7 +21,7 @@ const describeDifference = (saved, linked) => {
   }
   return [
     saved.species !== linked.species && describeSpecies(saved.species),
-    saved.lostDay !== linked.lostDay && describeLostDay(saved.lostDay),
+    !hasSameLostDay(saved, linked) && describeLoss(saved),
     saved.radiusKm !== linked.radiusKm && `${saved.radiusKm}km`,
   ]
     .filter(Boolean)

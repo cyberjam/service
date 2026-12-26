@@ -1,6 +1,5 @@
 import { isKnownAddress, rememberAddress } from '../state/knownAddresses.js';
 import {
-  candidateIdsIn,
   fromShareHash,
   hasSameSearch,
   toShareHash,
@@ -72,7 +71,7 @@ export class AddressBar {
     else {
       this.#apply({
         ...searchChanges,
-        ...addSharedCandidates(catalog, state, candidateIdsIn(hash)),
+        ...addSharedCandidates(catalog, state, shared.candidateIds),
       });
     }
   }

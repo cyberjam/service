@@ -55,6 +55,17 @@ test('실종 위치나 실종일이 없으면 발견한 날짜를 그대로 알�
   );
 });
 
+test('실종일을 이전으로만 지정했으면 지난 일수를 알 수 없어 발견한 날짜를 알려 준다', () => {
+  const notice = createNotice({ foundDay: '20261210' });
+  const state = createState({
+    place: YEONNAM,
+    lostDay: '20261118',
+    isLostEarlier: true,
+  });
+  assert.equal(describeFoundDay(notice, state), '12월 10일 발견');
+  assert.equal(foundDayNote(notice, state), '');
+});
+
 test('전날 발견된 공고에만 포함한 이유를 덧붙인다', () => {
   const noteFor = (foundDay, lostDay = '20261220') =>
     foundDayNote(createNotice({ foundDay }), searchFrom(YEONNAM, lostDay));

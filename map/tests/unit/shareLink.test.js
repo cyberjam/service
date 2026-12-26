@@ -2,12 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  candidateIdsIn,
   fromShareHash,
   hasSameSearch,
   toShareHash,
 } from '../../site/static/js/state/shareLink.js';
 import { createState, YEONNAM } from './support/fixtures.js';
+
+const hashOf = (conditions) =>
+  toShareHash(createState({ place: YEONNAM, ...conditions }));
+
+const candidateIdsIn = (hash) => fromShareHash(hash).candidateIds;
 
 test('공유 링크로 실종 조건을 그대로 전달한다', () => {
   const state = createState({
@@ -24,13 +28,24 @@ test('공유 링크로 실종 조건을 그대로 전달한다', () => {
   assert.equal(hasSameSearch(shared, state), true);
 });
 
+test('실종일을 이전으로만 지정했는지도 전달한다', () => {
+  const exact = hashOf({ lostDay: '20261118' });
+  const earlier = hashOf({ lostDay: '20261118', isLostEarlier: true });
+  assert.equal(fromShareHash(exact).isLostEarlier, false);
+  assert.equal(fromShareHash(earlier).isLostEarlier, true);
+  assert.equal(
+    hasSameSearch(fromShareHash(exact), fromShareHash(earlier)),
+    false,
+  );
+});
+
 test('반경을 직접 선택했는지는 지명보다 좁은 반경일 때만 전달한다', () => {
-  const hashOf = (place, isRadiusChosen) =>
-    toShareHash(createState({ place, preferredRadiusKm: 5, isRadiusChosen }));
+  const hashFor = (place, isRadiusChosen) =>
+    hashOf({ place, preferredRadiusKm: 5, isRadiusChosen });
   const largeTown = { ...YEONNAM, sizeKm: 6 };
-  assert.equal(fromShareHash(hashOf(largeTown, true)).isRadiusChosen, true);
-  assert.equal(fromShareHash(hashOf(largeTown, false)).isRadiusChosen, false);
-  assert.equal(hashOf(YEONNAM, true), hashOf(YEONNAM, false));
+  assert.equal(fromShareHash(hashFor(largeTown, true)).isRadiusChosen, true);
+  assert.equal(fromShareHash(hashFor(largeTown, false)).isRadiusChosen, false);
+  assert.equal(hashFor(YEONNAM, true), hashFor(YEONNAM, false));
 });
 
 test('실종 위치가 없으면 주소에 아무것도 담지 않는다', () => {
@@ -41,7 +56,7 @@ test('실종 위치가 없으면 주소에 아무것도 담지 않는다', () =>
 
 test('응답 중에서는 우리 아이 후보만 링크에 담는다', () => {
   const verdicts = { 123: 'candidate', 456: 'rejected', 789: 'held' };
-  const hash = toShareHash(createState({ place: YEONNAM, verdicts }));
+  const hash = hashOf({ verdicts });
   assert.deepEqual(candidateIdsIn(hash), ['123']);
   assert.doesNotMatch(hash, /456|789/);
 });
@@ -51,8 +66,14 @@ test('후보가 많으면 최근에 표시한 10건만 링크에 담는다', () 
     String(999999999999999 - index),
   );
   const verdicts = Object.fromEntries(ids.map((id) => [id, 'candidate']));
-  const hash = toShareHash(createState({ place: YEONNAM, verdicts }));
-  assert.deepEqual(candidateIdsIn(hash), ids.slice(2));
+  assert.deepEqual(candidateIdsIn(hashOf({ verdicts })), ids.slice(2));
+});
+
+test('다른 동물을 찾으며 표시한 후보는 링크에 담지 않는다', () => {
+  const verdicts = { 123: 'candidate', 456: 'candidate' };
+  const otherSearchCandidateIds = ['123'];
+  const hash = hashOf({ verdicts, otherSearchCandidateIds });
+  assert.deepEqual(candidateIdsIn(hash), ['456']);
 });
 
 test('후보를 담지 않은 예전 링크에서는 실종 조건만 읽는다', () => {

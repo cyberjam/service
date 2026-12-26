@@ -24,7 +24,7 @@ const ROAD_ADDRESS_QUESTION =
 const notFoundQuestion = (quote) =>
   `‘${quote}’ 검색 결과가 없어요. 유사한 지명에서 선택하세요.`;
 const buildingQuestion = (quote) =>
-  `‘${quote}’ 검색 결과가 없어요. 아파트·학교 이름 대신 동 또는 역 이름으로 검색하세요(예: 정자동).`;
+  `‘${quote}’ 검색 결과가 없어요. 아래에 없으면 아파트·학교 이름 대신 동·역 이름으로 검색하세요(예: 정자동).`;
 
 const search = (text) => {
   const { places, question, message } = searchPlaces(placeIndex, text);
@@ -158,6 +158,10 @@ test('일치하는 곳이 없으면 유사한 곳을 제시하며 되묻는다',
   );
 });
 
+test('섬 이름은 아파트나 학교 이름으로 보지 않는다', () => {
+  assertAsked({ 덕적도: '인천 옹진군 덕적면' }, notFoundQuestion);
+});
+
 test('아파트나 학교 이름이면 동 또는 역 이름으로 검색하도록 안내한다', () => {
   assertAsked(
     {
@@ -237,6 +241,15 @@ test('동명 지역이 많아 8곳만 제시하면 빠진 곳을 찾는 검색�
   assert.equal(exampleFor('신사동'), '');
   assert.equal(search('강남').names.length, 8);
   assert.equal(exampleFor('강남'), '');
+});
+
+test('모두 같은 시·군·구에 있으면 시·군·구를 붙인 검색어를 예로 들지 않는다', () => {
+  const exampleFor = (text) => searchPlaces(placeIndex, text).narrowerExample;
+  assert.equal(exampleFor('대명동'), '남구 대명동');
+  ['남구 대명동', '상계동', '주안동'].forEach((text) => {
+    assert.equal(search(text).names.length, 8, text);
+    assert.equal(exampleFor(text), '', text);
+  });
 });
 
 test('관공서 이름은 관할 시·군·구로 보고, 이름이 같은 역이 있으면 역으로 본다', () => {

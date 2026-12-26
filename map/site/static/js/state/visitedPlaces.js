@@ -12,7 +12,17 @@ import { snapshotNearbyIds } from '../domain/noticeHistory.js';
 /** 지금 위치까지 더하면 세 곳을 기억한다 */
 const MAX_COUNT = 2;
 
+/** 저장된 값을 VisitedPlace 로 쓸 수 있는지 */
+export const isVisitedPlace = (value) =>
+  Number.isInteger(value?.placeKey) && Array.isArray(value.knownNoticeIds);
+
 const toPlaceKey = ({ lng, lat }) => toFingerprint(`${lng},${lat}`);
+
+/** 지금과 다른 위치인지. 초기화한 뒤에는 마지막 위치와 비교하고, 지정한 적이 없으면 false */
+export const isOtherPlace = ({ place: current, visitedPlaces }, place) => {
+  const latestKey = current ? toPlaceKey(current) : visitedPlaces[0]?.placeKey;
+  return latestKey !== undefined && latestKey !== toPlaceKey(place);
+};
 
 /** 지금 위치의 기록을 맨 앞에 더한 목록 */
 const withCurrentPlace = ({ place, knownNoticeIds, visitedPlaces }) =>

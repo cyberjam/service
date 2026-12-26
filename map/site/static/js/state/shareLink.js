@@ -14,6 +14,7 @@ export const parametersOf = (hash) =>
 const toSearchHash = ({
   place,
   lostDay,
+  isLostEarlier,
   species,
   preferredRadiusKm,
   isRadiusChosen,
@@ -34,9 +35,16 @@ const toSearchHash = ({
     isRadiusChosen && isNarrowerThanPlace(preferredRadiusKm, place);
   if (isKeptNarrow) params.set('chosen', '1');
   if (lostDay) params.set('lost', lostDay);
+  if (isLostEarlier) params.set('earlier', '1');
   if (species) params.set('species', species);
   return `#${params}`;
 };
+
+/** 지금 찾는 동물의 후보. 최근에 표시한 것부터 고른다 */
+const selectSharedCandidates = ({ verdicts, otherSearchCandidateIds }) =>
+  idsAnswered(verdicts, VERDICT.CANDIDATE)
+    .filter((id) => !otherSearchCandidateIds.includes(id))
+    .slice(-MAX_CANDIDATES);
 
 /**
  * 실종 조건과 우리 아이 후보를 주소의 # 뒤에 담는다.
@@ -44,17 +52,22 @@ const toSearchHash = ({
  */
 export const toShareHash = (state) => {
   const searchHash = toSearchHash(state);
-  const candidateIds = idsAnswered(state.verdicts, VERDICT.CANDIDATE);
+  const candidateIds = selectSharedCandidates(state);
   if (!searchHash || candidateIds.length === 0) return searchHash;
-  const sharedIds = candidateIds.slice(-MAX_CANDIDATES).join(ID_SEPARATOR);
-  return `${searchHash}&candidates=${sharedIds}`;
+  return `${searchHash}&candidates=${candidateIds.join(ID_SEPARATOR)}`;
 };
 
 /** 실종 조건이 같은지. 우리 아이 후보는 비교하지 않는다 */
 export const hasSameSearch = (state, other) =>
   toSearchHash(state) === toSearchHash(other);
 
-/** 주소에서 실종 조건을 읽는다. 실종 위치가 없거나 잘못됐으면 null */
+const readCandidateIds = (params) =>
+  (params.get('candidates') ?? '')
+    .split(ID_SEPARATOR)
+    .filter(Boolean)
+    .slice(0, MAX_CANDIDATES);
+
+/** 주소에서 실종 조건과 우리 아이 후보의 공고 id 를 읽는다. 실종 위치가 없거나 잘못됐으면 null */
 export const fromShareHash = (hash) => {
   const params = parametersOf(hash);
   const conditions = toSearchConditions({
@@ -67,16 +80,11 @@ export const fromShareHash = (hash) => {
       sizeKm: Number(params.get('size')),
     },
     lostDay: params.get('lost'),
+    isLostEarlier: params.has('earlier'),
     species: params.get('species'),
     preferredRadiusKm: Number(params.get('radius')),
     isRadiusChosen: params.has('chosen'),
   });
-  return conditions.place ? conditions : null;
+  if (!conditions.place) return null;
+  return { ...conditions, candidateIds: readCandidateIds(params) };
 };
-
-/** 주소에 담긴 우리 아이 후보의 공고 id */
-export const candidateIdsIn = (hash) =>
-  (parametersOf(hash).get('candidates') ?? '')
-    .split(ID_SEPARATOR)
-    .filter(Boolean)
-    .slice(0, MAX_CANDIDATES);

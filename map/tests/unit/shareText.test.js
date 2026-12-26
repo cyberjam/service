@@ -15,6 +15,13 @@ test('실종 위치와 실종일, 동물 종류를 적어 함께 찾아 달라�
   );
 });
 
+test('실종일을 이전으로만 지정했으면 그 날짜 이전에 실종됐다고 적는다', () => {
+  assert.match(
+    messageFor({ lostDay: '20261118', isLostEarlier: true, species: 'dog' }),
+    /연남동에서 11월 18일 이전에 실종된 강아지를 찾고 있어요/,
+  );
+});
+
 test('선택하지 않은 실종일은 빼고, 종류를 모르면 반려동물로 부른다', () => {
   assert.match(messageFor(), /연남동에서 실종된 반려동물을 찾고 있어요/);
   assert.match(

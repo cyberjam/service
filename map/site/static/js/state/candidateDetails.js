@@ -9,6 +9,14 @@ import { idsAnswered, VERDICT } from '../domain/verdict.js';
  * @property {{ name: string, tel: string }} shelter
  */
 
+/** 저장된 값을 CandidateDetails 로 쓸 수 있는지. 빠진 항목이 있으면 화면에 적을 수 없다 */
+export const isCandidateDetails = (value) => {
+  const { noticeNo, breedLabel, foundDay, shelter } = value ?? {};
+  return [noticeNo, breedLabel, foundDay, shelter?.name, shelter?.tel].every(
+    (text) => typeof text === 'string',
+  );
+};
+
 /** @returns {CandidateDetails} */
 export const toCandidateDetails = (notice) => {
   const { noticeNo, breedLabel, foundDay, shelter } = notice;

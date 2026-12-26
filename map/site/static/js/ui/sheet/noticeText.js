@@ -44,9 +44,9 @@ export const describeRemark = ({ remark, isRemarkHidden }) => {
 
 // ── 발견일과 발견 장소 ─────────────────────────────────────
 
-/** 실종일부터 발견일까지의 일수. 실종 위치나 실종일을 지정하지 않았으면 null */
-const countDaysAfterLoss = ({ foundDay }, { place, lostDay }) =>
-  place && lostDay ? daysBetween(lostDay, foundDay) : null;
+/** 실종일부터 발견일까지의 일수. 실종 위치나 정확한 실종일을 지정하지 않았으면 null */
+const countDaysAfterLoss = ({ foundDay }, { place, lostDay, isLostEarlier }) =>
+  place && lostDay && !isLostEarlier ? daysBetween(lostDay, foundDay) : null;
 
 /** '전날', '5일 전' */
 const formatDaysBefore = (count) => (count === 1 ? '전날' : `${count}일 전`);

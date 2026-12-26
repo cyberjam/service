@@ -31,6 +31,13 @@ test('북마크와 다른 저장된 조건만 알린다', () => {
   assert.equal(keep({}), '');
 });
 
+test('날짜가 같아도 하루를 지정한 것과 이전으로 지정한 것은 다른 조건이다', () => {
+  assert.equal(
+    keptText({ ...LINKED, isLostEarlier: true }),
+    '저장된 조건(12월 20일 이전 실종)으로 열었어요',
+  );
+});
+
 test('공고가 없어도 직접 선택한 반경은 북마크와 다른 조건이 아니다', () => {
   const chosen = { ...LINKED, preferredRadiusKm: 3, radiusKm: 3 };
   const expanded = { ...chosen, radiusKm: 10, expandedFromKm: 3 };
