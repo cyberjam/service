@@ -15,6 +15,7 @@ test('겹친 핀을 누르면 나뉘고, 나뉜 핀을 누르면 카드가 열�
 
   await map.pins.first().click();
   await expect(map.sheet).toBeVisible();
+  await expect(map.sheetTitle).not.toContainText('거리순');
 });
 
 test('카드에 사진, 보호소 연락처, 공고번호를 보여 준다', async ({ map }) => {
@@ -26,6 +27,27 @@ test('카드에 사진, 보호소 연락처, 공고번호를 보여 준다', asy
   await expect(
     map.sheet.getByRole('link', { name: '현재 상태 확인 (공식 사이트)' }),
   ).toHaveAttribute('href', /desertionNo=\d+$/);
+});
+
+test('특징을 고르면 공고를 빼지 않고 비슷한 순으로 보여 준다', async ({
+  map,
+  page,
+}) => {
+  const count = await map.readCount();
+  const chips = page.locator('#filter-chips .chip');
+  const sexSelect = page.getByRole('combobox', { name: '성별' });
+  // 전국 공고 수를 적으면 거르는 조건처럼 보인다
+  await expect(sexSelect).not.toContainText('(');
+  await sexSelect.selectOption('female');
+
+  await expect(chips.first()).toHaveText(/^암컷/);
+  await expect(chips.first()).toBeInViewport({ ratio: 1 });
+  await expect(map.toast).toHaveText('모든 공고를 비슷한 순으로 보여 드려요');
+  expect(await map.readCount()).toBe(count);
+
+  await expect(map.nextButton).toHaveText('비슷한 순 보기');
+  await map.startReview();
+  await expect(map.sheetTitle).toContainText(`비슷한 순 1 / ${count}`);
 });
 
 test('사진을 크게 보고 닫을 수 있다', async ({ map, page }) => {

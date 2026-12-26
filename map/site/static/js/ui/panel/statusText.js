@@ -1,4 +1,5 @@
 /** 현황판 문구. 알릴 내용을 고르고 문장으로 만든다 */
+import { hasAppearance } from '../../domain/appearance.js';
 import { formatMonthDay } from '../../domain/dates.js';
 import { PLACE_TYPE } from '../../domain/place.js';
 import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
@@ -27,6 +28,7 @@ export const summarizeNearby = ({ state, finder, coverage, catalog }) => {
     urgentCount: unanswered.filter(isUrgent).length,
     vagueCount: finder.countVague(unanswered),
     answeredCount: finder.answeredNearby().length,
+    isSimilarFirst: hasAppearance(state.appearance),
   };
 };
 
@@ -88,9 +90,10 @@ export const missingConditionText = ({ species, lostDay }) => {
 };
 
 /** 다음에 할 일을 알리는 버튼 이름. 신규 공고가 있으면 카드도 신규부터 보여 준다 */
-export const reviewButtonLabel = ({ unansweredCount, newCount }) => {
-  if (unansweredCount === 0) return '연락처·대응 방법';
-  return newCount > 0 ? `신규 ${newCount}마리 확인` : '공고 확인하기';
+export const reviewButtonLabel = (nearby) => {
+  if (nearby.unansweredCount === 0) return '연락처·대응 방법';
+  if (nearby.newCount > 0) return `신규 ${nearby.newCount}마리 확인`;
+  return nearby.isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
 };
 
 /** 실종 위치를 지정하기 전의 안내문 */

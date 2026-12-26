@@ -152,8 +152,12 @@ export class App {
 
   // ── 공고 확인 ──────────────────────────────────────────
 
+  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
   openNearby() {
-    this.#openRankedReview(this.finder.unanswered());
+    const title = hasAppearance(this.state.appearance) ? '비슷한 순' : '거리순';
+    this.sheet.openReview(this.finder.unanswered(), title, {
+      endsWithGuide: true,
+    });
   }
 
   openNotice(notice) {
@@ -166,7 +170,8 @@ export class App {
       return;
     }
     const others = this.finder.unanswered().filter((other) => other !== notice);
-    this.#openRankedReview([notice, ...others]);
+    // 누른 공고가 맨 앞이라 순서의 이름을 적으면 맞지 않는다
+    this.sheet.openReview([notice, ...others], '', { endsWithGuide: true });
   }
 
   openCluster(notices) {
@@ -354,12 +359,6 @@ export class App {
   #returnToOverview() {
     this.#interrupt();
     this.replay.end();
-  }
-
-  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
-  #openRankedReview(notices) {
-    const title = hasAppearance(this.state.appearance) ? '유사도순' : '거리순';
-    this.sheet.openReview(notices, title, { endsWithGuide: true });
   }
 
   // ── 주소와 방문 ────────────────────────────────────────
