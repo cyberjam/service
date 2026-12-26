@@ -2,6 +2,7 @@
 import { METERS_PER_KM } from '../domain/geo.js';
 import { BaseMapLayer, MAX_ZOOM } from './baseMapLayer.js';
 import { DoubleTap } from './doubleTap.js';
+import { DragZoom } from './dragZoom.js';
 import { L } from './leaflet.js';
 import { listenToLongPress } from './longPress.js';
 import { MapMotion } from './mapMotion.js';
@@ -327,6 +328,9 @@ export class MapView {
       if (!doubleTap.record({ x, y, time })) return;
       this.#motion.zoomAround([x, y], shiftKey ? -ZOOM_STEP : ZOOM_STEP);
     });
+    const container = this.leaflet.getContainer();
+    const isSecondPress = (press) => doubleTap.isSecondPress(press);
+    new DragZoom(container, isSecondPress).listen();
   }
 
   // ── 레이어와 화면 크기 ─────────────────────────────────────

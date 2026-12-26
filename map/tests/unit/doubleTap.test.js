@@ -22,3 +22,13 @@ test('세 번째 탭은 새로 센다', () => {
   const taps = [0, 200, 400, 600].map((time) => [100, 200, time]);
   assert.deepEqual(judge(...taps), [false, true, false, true]);
 });
+
+test('탭한 자리를 곧바로 다시 누르기 시작하면 두 번째 탭이다', () => {
+  const doubleTap = new DoubleTap();
+  const press = { x: 105, y: 205, time: 200 };
+  assert.equal(doubleTap.isSecondPress(press), false);
+  doubleTap.record({ x: 100, y: 200, time: 0 });
+  assert.equal(doubleTap.isSecondPress(press), true);
+  assert.equal(doubleTap.isSecondPress({ ...press, x: 160 }), false);
+  assert.equal(doubleTap.isSecondPress({ ...press, time: 400 }), false);
+});
