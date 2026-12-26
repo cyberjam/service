@@ -1,13 +1,16 @@
 import { JsonStorage } from './jsonStorage.js';
-import { createInitialState, restoreState } from './searchState.js';
+import { withOwnAddress } from './knownAddresses.js';
+import { restoreState } from './searchState.js';
 
 const STORAGE_KEY = 'danyang-map-v1';
 
-/** 화면 상태를 바꾸는 유일한 통로. 바뀔 때마다 저장하고 구독자에게 알린다 */
+/** 화면 상태를 바꾸는 유일한 통로. 바뀔 때마다 저장한다 */
 export class Store {
   #state;
 
   #storage;
+
+  #isSaved = true;
 
   #listeners = new Set();
 
@@ -23,15 +26,21 @@ export class Store {
     return this.#state;
   }
 
+  /** 지금 상태가 저장돼 있는지. 저장소를 막은 브라우저에서는 false */
+  get isSaved() {
+    return this.#isSaved;
+  }
+
+  /** 상태를 바꾸고, 화면을 다시 그리도록 구독자에게 알린다 */
   update(changes) {
-    this.#state = { ...this.#state, ...changes };
-    this.#storage.write(this.#state);
+    this.record(changes);
     this.#listeners.forEach((listener) => listener());
   }
 
-  /** 실종 조건만 처음 상태로 돌린다. 공고별 응답은 유지한다 */
-  resetSearch() {
-    this.update({ ...createInitialState(), verdicts: this.#state.verdicts });
+  /** 지도와 목록에 영향이 없는 기록을 저장한다. 구독자에게 알리지 않는다 */
+  record(changes) {
+    this.#state = withOwnAddress({ ...this.#state, ...changes });
+    this.#isSaved = this.#storage.write(this.#state);
   }
 
   subscribe(listener) {

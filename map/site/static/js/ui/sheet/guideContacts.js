@@ -15,10 +15,10 @@ import {
 const SLOW_LOADING_MS = 1500;
 
 /** 전화 앱을 여는 링크. 사용 횟수를 집계한다 */
-const createCallLink = (app, { name, tel }) => {
+const createCallLink = (app, { name, tel }, eventName) => {
   const link = telLink('', '전화', tel);
   link.setAttribute('aria-label', `${name}에 전화 걸기`);
-  link.addEventListener('click', () => app.metrics.track(EVENTS.CALL_SHELTER));
+  link.addEventListener('click', () => app.metrics.track(eventName));
   return link;
 };
 
@@ -28,7 +28,12 @@ const createCopyButton = (app, { name, tel }) => {
   return copyButton;
 };
 
-const createPhoneLine = (app, shelter) =>
+/** 전화번호와 전화·복사 버튼. eventName 은 전화할 때 집계할 사건 */
+export const createPhoneLine = (
+  app,
+  shelter,
+  eventName = EVENTS.CALL_SHELTER,
+) =>
   element(
     'div',
     'phone-line',
@@ -36,7 +41,7 @@ const createPhoneLine = (app, shelter) =>
     element(
       'div',
       'phone-buttons',
-      createCallLink(app, shelter),
+      createCallLink(app, shelter, eventName),
       createCopyButton(app, shelter),
     ),
   );

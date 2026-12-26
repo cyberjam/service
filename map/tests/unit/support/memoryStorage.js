@@ -8,5 +8,6 @@ export class MemoryStorage {
 
   write(value) {
     this.#value = structuredClone(value);
+    return true;
   }
 }

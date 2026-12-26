@@ -10,11 +10,19 @@ import { MapView } from './map/mapView.js';
 import { PinLayer } from './map/pinLayer.js';
 import { ZoomSteps } from './map/zoomSteps.js';
 import { EVENTS } from './state/metrics.js';
-import { fromShareHash, toShareHash } from './state/shareLink.js';
+import { isKnownAddress, rememberAddress } from './state/knownAddresses.js';
+import {
+  candidateIdsIn,
+  fromShareHash,
+  hasSameSearch,
+  toShareHash,
+} from './state/shareLink.js';
 import {
   acknowledgeNotice,
+  addSharedCandidates,
   applySharedSearch,
   clearFilters,
+  clearPlace,
   clearRejected,
   recordVerdict,
   resumeVisit,
@@ -28,6 +36,7 @@ import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
 import { FilterChips } from './ui/filterChips.js';
 import { isHomeScreenApp, isIos } from './ui/homeScreen.js';
+import { describeAppliedLink, describeKeptSearch } from './ui/linkText.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -70,6 +79,11 @@ export class App {
     return this.#store.state;
   }
 
+  /** 응답이 이 기기에 저장되고 있는지 */
+  get isSaved() {
+    return this.#store.isSaved;
+  }
+
   get hasUpdate() {
     return this.#updateChecker.hasUpdate;
   }
@@ -83,11 +97,8 @@ export class App {
 
   start() {
     this.metrics.trackVisit();
-    if (this.state.place) this.#resumeVisit();
-    const sharedChanges = this.#isReopenedApp
-      ? null
-      : this.#readSharedChanges();
-    if (sharedChanges) this.#applySharedChanges(sharedChanges);
+    this.#resumeVisit();
+    if (!this.#isReopenedApp) this.#openAddress();
     this.#showFirstView();
     this.#store.subscribe(() => this.#refresh());
     this.#connectMap();
@@ -107,9 +118,11 @@ export class App {
   clearPlace() {
     const previous = this.state;
     this.#returnToOverview();
-    this.#store.resetSearch();
+    this.#store.update(clearPlace(previous));
     this.#fitMap();
-    this.#toastWithUndo('실종 위치를 초기화했어요', previous);
+    this.#toastWithUndo('실종 위치를 초기화했어요', () =>
+      this.#restoreSearch(previous),
+    );
   }
 
   setSpecies(species) {
@@ -152,23 +165,27 @@ export class App {
     });
   }
 
-  restoreRejected() {
-    this.#interrupt();
-    this.#store.update(clearRejected(this.state));
-    this.toast('모두 복원했어요');
-  }
-
   flyToSearchArea() {
     if (this.state.place) this.#fitMap();
   }
 
   // ── 공고 확인 ──────────────────────────────────────────
 
-  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다 */
+  /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다. 신규 공고나 보던 공고부터 연다 */
   openNearby() {
     const title = hasAppearance(this.state.appearance) ? '비슷한 순' : '거리순';
+    const newCount = this.finder.newOnes().length;
+    const resumeIndex = this.finder.resumeIndex();
+    // 신규 공고부터 볼 때는 보던 공고까지 와야 순번을 새로 기록한다. 신규만 보고 닫아도 보던 순번이 남는다
+    const firstRecordedIndex =
+      newCount > 0 ? Math.max(newCount, resumeIndex) : 0;
     this.sheet.openReview(this.finder.unanswered(), title, {
       endsWithGuide: true,
+      newCount,
+      startIndex: newCount > 0 ? 0 : resumeIndex,
+      onView: ({ current, index }) => {
+        if (index >= firstRecordedIndex) this.#recordLastViewed(current);
+      },
     });
   }
 
@@ -197,8 +214,18 @@ export class App {
     this.sheet.openReview(this.finder.candidates(), '우리 아이 후보');
   }
 
+  openVanishedCandidates() {
+    this.sheet.openVanishedCandidates();
+  }
+
   openHeld() {
     this.sheet.openReview(this.finder.held(), '보류 목록');
+  }
+
+  openRejected() {
+    this.sheet.openReview(this.finder.rejected(), '제외 목록', {
+      isRejectedList: true,
+    });
   }
 
   openGuide() {
@@ -223,6 +250,27 @@ export class App {
   /** @param {string|undefined} previousVerdict  없으면 응답을 지운다 */
   restoreVerdict(notice, previousVerdict) {
     this.#store.update(recordVerdict(this.state, notice, previousVerdict));
+  }
+
+  restoreRejected() {
+    const previous = this.state;
+    const count = this.finder.rejected().length;
+    this.closeSheet();
+    this.#store.update(clearRejected(previous));
+    this.#toastWithUndo(`제외한 ${count}마리를 모두 복원했어요`, () =>
+      this.#store.update(previous),
+    );
+  }
+
+  /** 자료에서 사라진 후보를 목록에서 지운다 */
+  removeCandidate(candidate) {
+    const previous = this.state;
+    this.#store.update(recordVerdict(previous, candidate, undefined));
+    this.sheet.refresh();
+    this.#toastWithUndo('우리 아이 후보에서 지웠어요', () => {
+      this.#store.update(previous);
+      this.sheet.refresh();
+    });
   }
 
   markSeen(notice) {
@@ -301,10 +349,9 @@ export class App {
 
   #connectWindow() {
     window.addEventListener('hashchange', () => {
-      const sharedChanges = this.#readSharedChanges();
-      if (!sharedChanges) return;
-      this.#applySharedChanges(sharedChanges);
-      this.flyToSearchArea();
+      const previous = this.state;
+      this.#openAddress();
+      if (!hasSameSearch(this.state, previous)) this.flyToSearchArea();
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.#onReturn();
@@ -327,6 +374,14 @@ export class App {
     this.statusPanel.render();
     this.renderPins(pinAnimation);
     this.#writeAddress();
+  }
+
+  /** 카드를 넘길 때마다 부른다. 빨리 넘어가게 지도는 두고 순번을 적은 현황판만 다시 그린다 */
+  #recordLastViewed({ id }) {
+    const { searchKey } = this.finder;
+    this.#store.record({ lastViewed: { noticeId: id, searchKey } });
+    this.#updateQueries();
+    this.statusPanel.render();
   }
 
   /** 현황판의 높이가 정해져야 그만큼 여백을 두고 지도를 맞출 수 있다 */
@@ -378,14 +433,18 @@ export class App {
 
   // ── 주소와 방문 ────────────────────────────────────────
 
-  /** 주소에 실종 조건을 담아 두면 북마크, 홈 화면 추가, 링크 공유로 같은 화면이 열린다 */
+  /** 주소에 실종 조건과 후보를 담아 두면 북마크, 홈 화면 추가, 링크 공유로 같은 화면이 열린다 */
   #writeAddress() {
-    const address = window.location.pathname + toShareHash(this.state);
+    const { pathname, search, hash } = window.location;
+    const address = pathname + toShareHash(this.state);
+    // Safari 는 방문 기록을 30초에 100번 넘게 고치면 오류를 낸다
+    if (address === pathname + search + hash) return;
     window.history.replaceState(window.history.state, '', address);
   }
 
   #resumeVisit() {
     this.#store.update(resumeVisit(this.catalog, this.state));
+    if (!this.state.place) return;
     this.#updateQueries();
     const hasNews = this.finder.newOnes().length > 0;
     this.#placeWithoutNews = hasNews ? null : this.state.place;
@@ -396,23 +455,51 @@ export class App {
     return isIos() && isHomeScreenApp() && this.#store.hasSavedState;
   }
 
-  /** 공유 링크나 북마크를 적용했을 때 바뀔 상태. 바뀌는 실종 조건이 없으면 null */
-  #readSharedChanges() {
-    const shared = fromShareHash(window.location.hash);
-    if (!shared) return null;
-    const changes = applySharedSearch(this.catalog, this.state, shared);
-    const applied = { ...this.state, ...changes };
-    return toShareHash(applied) === toShareHash(this.state) ? null : changes;
+  /**
+   * 주소에 담긴 실종 조건과 우리 아이 후보를 연다. 이 기기에서 쓰거나 연 적이 있는 주소는
+   * 새로 받은 링크가 아니라 북마크로 보고, 그 뒤에 바꾼 조건을 유지한다.
+   */
+  #openAddress() {
+    const { hash } = window.location;
+    const shared = fromShareHash(hash);
+    if (!shared) return;
+    const isBookmark = isKnownAddress(this.state, hash);
+    this.#store.update(rememberAddress(this.state, hash));
+    const searchChanges = applySharedSearch(this.catalog, this.state, shared);
+    if (isBookmark) {
+      this.#offerSearch(searchChanges);
+      return;
+    }
+    const candidateIds = candidateIdsIn(hash);
+    this.#applyLink({
+      ...searchChanges,
+      ...addSharedCandidates(this.catalog, this.state, candidateIds),
+    });
   }
 
-  #applySharedChanges(changes) {
+  /** 북마크에 담긴 조건이 저장된 조건과 다르면 알리고, 원하면 북마크의 조건으로 바꾼다 */
+  #offerSearch(searchChanges) {
+    const linked = { ...this.state, ...searchChanges };
+    const message = describeKeptSearch(this.state, linked);
+    if (!message) return;
+    this.toast(message, {
+      label: '링크 조건 적용',
+      onSelect: () => {
+        this.#applyLink(searchChanges);
+        this.flyToSearchArea();
+      },
+    });
+  }
+
+  #applyLink(changes) {
     const previous = this.state;
+    const message = describeAppliedLink(previous, { ...previous, ...changes });
+    if (!message) return;
     this.#returnToOverview();
     this.#store.update(changes);
     this.metrics.track(EVENTS.SHARED_LINK_OPENED);
-    if (previous.place) {
-      this.#toastWithUndo('링크의 실종 조건을 적용했어요', previous);
-    }
+    if (!previous.place) return;
+    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
   /** 이미 지정한 실종 위치는 실수로 바꾸지 않게 먼저 확인한다 */
@@ -431,19 +518,18 @@ export class App {
   #setPlaceAt(point, message) {
     const previous = this.state;
     this.setPlace(this.catalog.regionIndex.placeAt(point));
-    this.#toastWithUndo(message, previous);
+    this.#toastWithUndo(message, () => this.#restoreSearch(previous));
   }
 
-  /** 되돌리면 실종 조건만 이전으로 바꾸고 공고별 응답은 유지한다 */
-  #toastWithUndo(message, previous) {
-    this.toast(message, {
-      label: '되돌리기',
-      onSelect: () => {
-        this.#returnToOverview();
-        this.#store.update({ ...previous, verdicts: this.state.verdicts });
-        this.#fitMap();
-      },
-    });
+  /** 다른 곳을 누르면 알림이 사라지므로, 그 전의 상태를 통째로 되돌려도 다른 변경이 없어지지 않는다 */
+  #toastWithUndo(message, onUndo) {
+    this.toast(message, { label: '되돌리기', onSelect: onUndo });
+  }
+
+  #restoreSearch(previous) {
+    this.#returnToOverview();
+    this.#store.update(previous);
+    this.#fitMap();
   }
 
   /** 다른 앱에 있다가 돌아왔을 때 날짜가 바뀌었거나 새 빌드가 나왔는지 확인한다 */

@@ -13,6 +13,7 @@ import { describeLastNotice } from './noticeText.js';
 import { preloadPhoto } from './photoPage.js';
 import { PhotoViewer } from './photoViewer.js';
 import { listenToSwipe } from './swipe.js';
+import { createVanishedCandidates } from './vanishedCandidates.js';
 
 const CLOSE_ICON_SIZE = 22;
 
@@ -53,6 +54,12 @@ export class Sheet {
   #session = null;
 
   #endsWithGuide = false;
+
+  /** 카드를 보여 줄 때마다 호출한다 */
+  #onView;
+
+  /** 지금 보고 있는 내용을 다시 그리는 함수 */
+  #redraw;
 
   /** 보고 있는 카드의 사진. 카드가 아니면 null */
   #photoViewer = null;
@@ -97,18 +104,25 @@ export class Sheet {
    * 공고를 한 건씩 확인하는 카드를 연다. 볼 공고가 없으면 대응 방법을 연다.
    * @param {ProtectedNotice[]} notices
    * @param {string} title  '거리순', '우리 아이 후보'
-   * @param {object} [options]
+   * @param {object} [options]  startIndex, newCount, isRejectedList 는 ReviewSession 에 전달한다
    * @param {boolean} [options.endsWithGuide]  다 확인하면 닫지 않고 대응 방법으로 이어간다
+   * @param {(session: ReviewSession) => void} [options.onView]  카드를 보여 줄 때마다 호출한다
    */
-  openReview(notices, title, { endsWithGuide = false } = {}) {
+  openReview(
+    notices,
+    title,
+    { endsWithGuide = false, onView = () => {}, ...listOptions } = {},
+  ) {
     if (notices.length === 0) {
       this.openGuide();
       return;
     }
     this.#open();
     const verdictOf = (notice) => this.#app.finder.verdictOf(notice);
-    this.#session = new ReviewSession(notices, title, verdictOf);
+    const options = { title, verdictOf, ...listOptions };
+    this.#session = new ReviewSession(notices, options);
     this.#endsWithGuide = endsWithGuide;
+    this.#onView = onView;
     this.#showCard();
   }
 
@@ -118,11 +132,15 @@ export class Sheet {
     this.#showGuide();
   }
 
-  /** 날짜가 바뀌었을 때 보고 있던 내용을 다시 그린다 */
+  openVanishedCandidates() {
+    this.#open();
+    this.#session = null;
+    this.#showVanishedCandidates();
+  }
+
+  /** 날짜나 후보 목록이 바뀌었을 때 보고 있던 내용을 다시 그린다 */
   refresh() {
-    if (!this.isOpen) return;
-    if (this.currentNotice) this.#showCard();
-    else this.#showGuide();
+    if (this.isOpen) this.#redraw();
   }
 
   close() {
@@ -173,6 +191,7 @@ export class Sheet {
   // ── 그리기 ─────────────────────────────────────────────
 
   #showCard() {
+    this.#redraw = () => this.#showCard();
     const session = this.#session;
     const { current: notice, upcoming } = session;
     this.#photoViewer = this.#createPhotoViewer(notice);
@@ -180,6 +199,7 @@ export class Sheet {
       photo: this.#photoViewer.node,
       onAnswer: (verdict) => this.#answer(verdict),
       onNext: () => this.#showNext(),
+      onRestore: () => this.#restoreRejected(),
     });
     const strip =
       session.total > 1 &&
@@ -188,6 +208,7 @@ export class Sheet {
     if (strip) centerCurrentThumb(strip);
     this.#showOnMap(notice);
     this.#app.markSeen(notice);
+    this.#onView(session);
     if (upcoming) preloadPhoto(upcoming);
   }
 
@@ -220,14 +241,26 @@ export class Sheet {
   }
 
   #showGuide() {
+    this.#redraw = () => this.#showGuide();
+    const { mapView, state } = this.#app;
+    this.#showPage(createGuide(this.#app));
+    if (state.place) mapView.focusOn(state.place, { zoom: GUIDE_ZOOM });
+  }
+
+  /** 지울 후보가 더 없으면 닫는다 */
+  #showVanishedCandidates() {
+    this.#redraw = () => this.#showVanishedCandidates();
+    if (this.#app.finder.vanishedCandidates().length === 0) this.close();
+    else this.#showPage(createVanishedCandidates(this.#app));
+  }
+
+  /** 공고 카드가 아닌 화면을 보여 준다 */
+  #showPage({ title, body }) {
     this.#photoViewer = null;
     this.#releasePhotoLayer();
-    const { mapView, pins, state } = this.#app;
-    const { title, body } = createGuide(this.#app);
     this.#fill([title], body);
-    pins.clearSelection();
+    this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });
-    if (state.place) mapView.focusOn(state.place, { zoom: GUIDE_ZOOM });
   }
 
   /**
@@ -280,6 +313,14 @@ export class Sheet {
       label: '되돌리기',
       onSelect: () => this.#app.restoreVerdict(notice, previousVerdict),
     });
+  }
+
+  /** 제외를 취소한 공고에 바로 응답할 수 있게 카드를 그대로 둔다 */
+  #restoreRejected() {
+    const { current: notice } = this.#session;
+    this.#session.recordAnswer(VERDICT.REJECTED);
+    this.#app.restoreVerdict(notice, undefined);
+    this.#showCard();
   }
 
   /** 같은 카드 맨 위에 보호소 연락처를 보여 준다. 작은 화면에서는 머리글을 지나 연락처까지 스크롤한다 */

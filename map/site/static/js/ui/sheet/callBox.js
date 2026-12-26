@@ -3,10 +3,17 @@ import { EVENTS } from '../../state/metrics.js';
 import { button, element, telLink } from '../dom.js';
 import { composeShareMessage } from './noticeText.js';
 
-const CALL_ADVICE =
-  '방문할 때 신분증과 반려동물 사진을 가져가세요. ' +
-  '부재중이면 다음 날 오전에 다시 전화하세요. ' +
-  '이 공고는 지도 아래 ‘우리 아이 후보’에 저장했어요.';
+const SAVED_NOTE = '이 공고는 지도 아래 ‘우리 아이 후보’에 저장했어요.';
+const UNSAVED_NOTE =
+  '이 브라우저에서는 저장되지 않아요. 공고번호를 복사해 두세요.';
+
+const describeCall = ({ isSaved }) =>
+  [
+    '방문할 때 신분증과 반려동물 사진을 가져가세요.',
+    '부재중이면 다음 날 오전에 다시 전화하세요.',
+    isSaved ? SAVED_NOTE : UNSAVED_NOTE,
+  ].join(' ');
+
 const FOUND_MESSAGE = '다행이에요. 분실신고 취소와 실종 글 정리도 잊지 마세요.';
 
 /** 전화 앱을 여는 링크. 사용 횟수를 집계한다 */
@@ -64,7 +71,7 @@ export const createCallBox = (app, notice) => {
     element('strong', '', shelter.tel),
     element('p', '', `공고번호 ${noticeNo}`),
     createActions(app, notice),
-    element('small', '', CALL_ADVICE),
+    element('small', '', describeCall(app)),
     createFoundButton(app),
   );
   callBox.tabIndex = -1;

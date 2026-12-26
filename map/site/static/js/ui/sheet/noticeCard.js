@@ -26,15 +26,24 @@ const COMPARE_ADVICE =
 const isCandidate = ({ finder }, notice) =>
   finder.verdictOf(notice) === VERDICT.CANDIDATE;
 
+const isRejected = ({ finder }, notice) =>
+  finder.verdictOf(notice) === VERDICT.REJECTED;
+
 // ── 제목 ───────────────────────────────────────────────────
 
-/** '거리순 2 / 14'. 핀 하나만 열었으면 '' */
-const describePosition = ({ title, index, total }) =>
-  [title, total > 1 && `${index + 1} / ${total}`].filter(Boolean).join(' ');
+/** 끝의 공백은 스크린 리더가 뒤에 오는 순번과 붙여 읽지 않게 한다 */
+const NEW_LABEL = '신규 ';
+
+/** '거리순 4 / 50'. 신규 공고는 '신규' 표시 뒤에 신규끼리 센 '1 / 3'을 적는다. 핀 하나만 열었으면 '' */
+const describePosition = ({ title, index, total, newCount, isShowingNew }) =>
+  isShowingNew
+    ? `${index + 1} / ${newCount}`
+    : [title, total > 1 && `${index + 1} / ${total}`].filter(Boolean).join(' ');
 
 /** 카드가 바뀌면 화면 낭독기가 제목부터 읽으므로, 어떤 동물인지 알 수 있게 외형도 넣는다 */
 const createTitle = (app, session) => {
-  const { current: notice } = session;
+  const { current: notice, isShowingNew } = session;
+  const isNew = isShowingNew || app.finder.isNew(notice);
   const position = describePosition(session) || shortenRegion(notice.district);
   const context = [position, describeDistance(notice, app)].filter(Boolean);
   const foundDay = describeFoundDay(notice, app.state);
@@ -42,7 +51,7 @@ const createTitle = (app, session) => {
     element(
       'small',
       '',
-      app.finder.isNew(notice) && element('span', 'new-badge', '신규'),
+      isNew && element('span', 'new-badge', NEW_LABEL),
       context.join(' · '),
     ),
     element('span', 'visually-hidden', `${notice.summary} · `),
@@ -143,12 +152,10 @@ const createBody = (app, session, photo) => {
 // ── 응답 버튼 ──────────────────────────────────────────────
 
 /** 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
-const createFooter = (app, session, { onAnswer, onNext }) => {
+const createAnswerButtons = (app, session, { onAnswer, onNext }) => {
   const { current: notice, total } = session;
   const isCalling = isCandidate(app, notice);
-  return element(
-    'div',
-    'sheet-footer',
+  return [
     button('answer-no', '우리 아이 아니에요', () => onAnswer(VERDICT.REJECTED)),
     isCalling && total > 1
       ? button('answer-hold', '다음 공고', onNext)
@@ -158,7 +165,21 @@ const createFooter = (app, session, { onAnswer, onNext }) => {
       : button('answer-yes', '우리 아이 같아요', () =>
           onAnswer(VERDICT.CANDIDATE),
         ),
-  );
+  ];
+};
+
+/** 제외한 공고를 다시 볼 때. 한 마리만 남았으면 '모두 복원'이 필요 없다 */
+const createRestoreButtons = (app, { onRestore }) => [
+  app.finder.rejected().length > 1 &&
+    button('answer-hold', '모두 복원', () => app.restoreRejected()),
+  button('answer-yes', '제외 취소', onRestore),
+];
+
+const createFooter = (app, session, handlers) => {
+  const buttons = isRejected(app, session.current)
+    ? createRestoreButtons(app, handlers)
+    : createAnswerButtons(app, session, handlers);
+  return element('div', 'sheet-footer', ...buttons);
 };
 
 /**
@@ -169,14 +190,11 @@ const createFooter = (app, session, { onAnswer, onNext }) => {
  * @param {HTMLElement} options.photo
  * @param {(verdict: string) => void} options.onAnswer
  * @param {() => void} options.onNext  응답을 바꾸지 않고 다음 공고로
+ * @param {() => void} options.onRestore  제외를 취소한다
  * @returns {{ title: Array<Node|string>, body: HTMLElement, footer: HTMLElement }}
  */
-export const createNoticeCard = (
-  app,
-  session,
-  { photo, onAnswer, onNext },
-) => ({
+export const createNoticeCard = (app, session, { photo, ...handlers }) => ({
   title: createTitle(app, session),
   body: createBody(app, session, photo),
-  footer: createFooter(app, session, { onAnswer, onNext }),
+  footer: createFooter(app, session, handlers),
 });

@@ -197,3 +197,20 @@
   font-variant-numeric: tabular-nums;
   text-decoration: none;
 }
+
+/* 지도에서 빠진 우리 아이 후보: 전화보다 덜 급한 동작 */
+.candidate-links {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 8px;
+}
+
+.candidate-links a,
+.candidate-links button {
+  min-height: var(--touch-target);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-action);
+  font-weight: 700;
+}

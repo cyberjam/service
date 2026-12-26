@@ -18,7 +18,10 @@ const KOREA = { minLng: 124, maxLng: 132, minLat: 33, maxLat: 39 };
  * - radiusKm 적용 중인 반경 / preferredRadiusKm 사용자가 선택한 반경
  * - isRadiusChosen 지금의 실종 위치에서 반경을 직접 선택했는지. 선택했으면 지명의 크기에 맞춰 넓히지 않는다
  * - expandedFromKm 결과가 없어 자동으로 넓혔을 때 원래 반경. 아니면 0
- * - verdicts 공고 id 별 응답 / knownNoticeIds 신규가 아닌 공고 id(null 은 첫 방문)
+ * - verdicts 공고 id 별 응답 / candidateDetails 우리 아이 후보의 id 별 CandidateDetails
+ * - knownNoticeIds 신규가 아닌 공고 id(null 은 첫 방문) / visitedPlaces 전에 지정한 위치의 VisitedPlace
+ * - lastViewed '공고 확인하기'에서 마지막으로 본 공고와 그때의 조건(NoticeFinder.searchKey). 없으면 null
+ * - knownAddresses 이 기기에서 쓰거나 연 주소의 지문(knownAddresses.js)
  */
 export const createInitialState = () => ({
   place: null,
@@ -30,7 +33,11 @@ export const createInitialState = () => ({
   expandedFromKm: 0,
   appearance: NO_APPEARANCE,
   verdicts: {},
+  candidateDetails: {},
   knownNoticeIds: null,
+  visitedPlaces: [],
+  lastViewed: null,
+  knownAddresses: [],
 });
 
 const isOneOf = (values, value) => Object.values(values).includes(value);
@@ -43,6 +50,8 @@ const isInKorea = ({ lng, lat }) =>
 
 const toText = (value) =>
   typeof value === 'string' ? value.slice(0, MAX_NAME_LENGTH) : '';
+
+const toList = (value) => (Array.isArray(value) ? value : []);
 
 const toRecord = (value) =>
   value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -82,6 +91,13 @@ const toVerdicts = (value) =>
     ),
   );
 
+/** 실종 조건을 초기화해도 남기는 기록. 공고별 응답과 위치별 신규 판단 기준 */
+const toRecords = ({ verdicts, candidateDetails, visitedPlaces }) => ({
+  verdicts: toVerdicts(verdicts),
+  candidateDetails: toRecord(candidateDetails),
+  visitedPlaces: toList(visitedPlaces),
+});
+
 /** 실종 조건만 검증한다. 공유 링크와 저장된 상태가 함께 쓴다 */
 export const toSearchConditions = (raw) => {
   const { place, lostDay, species, preferredRadiusKm, isRadiusChosen } =
@@ -97,19 +113,21 @@ export const toSearchConditions = (raw) => {
   };
 };
 
-/** 저장된 상태를 되살린다. 실종 위치가 없으면 응답만 유지한다 */
+/** 저장된 상태를 되살린다. 실종 위치가 없으면 응답과 위치별 기록만 유지한다 */
 export const restoreState = (saved) => {
   const source = toRecord(saved);
-  const verdicts = toVerdicts(source.verdicts);
+  const records = toRecords(source);
   const conditions = toSearchConditions(source);
-  if (!conditions.place) return { ...createInitialState(), verdicts };
+  if (!conditions.place) return { ...createInitialState(), ...records };
   return {
     ...createInitialState(),
     ...conditions,
+    ...records,
     appearance: toAppearance(source.appearance),
-    verdicts,
     knownNoticeIds: Array.isArray(source.knownNoticeIds)
       ? source.knownNoticeIds
       : null,
+    lastViewed: source.lastViewed ?? null,
+    knownAddresses: toList(source.knownAddresses),
   };
 };

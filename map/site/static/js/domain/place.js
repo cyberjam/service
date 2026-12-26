@@ -21,6 +21,9 @@ const WHOLE_REGION_RADIUS_KM = 5;
 
 export const isDistrict = (place) => place.type === PLACE_TYPE.DISTRICT;
 
+export const isSamePosition = (place, other) =>
+  place?.lng === other.lng && place.lat === other.lat;
+
 /** 보호소를 관할하는 시·군·구까지만 남긴다. '경기 고양시 덕양구' → '경기 고양시' */
 export const toDistrictName = (name) => name.split(' ').slice(0, 2).join(' ');
 

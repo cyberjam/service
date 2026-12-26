@@ -43,7 +43,7 @@ const describeHomeScreen = ({ isIos }) => ({
     ),
     isIos &&
       paragraph(
-        '실종 조건은 그대로 이어지고, 공고별 응답은 홈 화면 앱에 따로 저장돼요.',
+        '추가할 때의 실종 조건과 우리 아이 후보만 이어지고, 이후에는 홈 화면 앱에 따로 저장돼요.',
       ),
   ].filter(Boolean),
 });
@@ -160,7 +160,7 @@ const describePrivacy = ({ goatcounterCode }) => ({
   paragraphs: [
     paragraph(
       '실종 위치와 공고별 응답은 이 기기에만 저장해요.',
-      '공유 링크에는 실종 위치·날짜·종류·반경이 포함돼요.',
+      '공유 링크에는 실종 위치·날짜·종류·반경과 우리 아이 후보가 포함돼요.',
     ),
     paragraph(
       goatcounterCode &&

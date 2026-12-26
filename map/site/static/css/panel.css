@@ -83,6 +83,14 @@
   align-items: center;
   gap: 8px;
   background: var(--color-accent-wash);
+  text-align: left;
+}
+
+/* 지도에서 빠진 후보 안내. 줄을 늘리지 않으려고 버튼 안에 적는다 */
+#candidates-button small {
+  display: block;
+  color: var(--color-accent-text);
+  font-size: var(--text-label);
 }
 
 #candidates-button span {
@@ -374,6 +382,11 @@
   .folded .primary-button {
     min-height: var(--touch-target);
     padding: 0 10px;
+  }
+
+  /* '이어서 확인 (10 / 18)'은 두 줄로 적어 지역과 반경이 잘리지 않게 한다 */
+  .folded #primary-action {
+    max-width: 118px;
   }
 }
 

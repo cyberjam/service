@@ -14,19 +14,31 @@ export class ReviewSession {
 
   #verdictOf;
 
-  #index = 0;
+  #isRejectedList;
+
+  #index;
 
   #answers = [];
 
   /**
    * @param {Notice[]} notices
-   * @param {string} title  '거리순', '우리 아이 후보'
-   * @param {(notice: Notice) => string|undefined} verdictOf  현재 응답을 조회하는 함수
+   * @param {object} options
+   * @param {string} options.title  '거리순', '우리 아이 후보'
+   * @param {(notice: Notice) => string|undefined} options.verdictOf  현재 응답을 조회하는 함수
+   * @param {number} [options.startIndex]  처음 볼 공고의 순번
+   * @param {number} [options.newCount]  맨 앞에 모아 둔 신규 공고의 수
+   * @param {boolean} [options.isRejectedList]  제외한 공고의 목록인지. 제외한 공고도 건너뛰지 않는다
    */
-  constructor(notices, title, verdictOf) {
+  constructor(
+    notices,
+    { title, verdictOf, startIndex = 0, newCount = 0, isRejectedList = false },
+  ) {
     this.#notices = notices;
     this.#verdictOf = verdictOf;
+    this.#isRejectedList = isRejectedList;
+    this.#index = startIndex;
     this.title = title;
+    this.newCount = newCount;
   }
 
   get index() {
@@ -51,6 +63,11 @@ export class ReviewSession {
     return index === null ? null : this.#notices[index];
   }
 
+  /** 맨 앞의 신규 공고를 보고 있는지. 카드를 열면 신규가 아니게 되므로 목록을 열 때의 수로 판단한다 */
+  get isShowingNew() {
+    return this.#index < this.newCount;
+  }
+
   get canUndo() {
     return this.#answers.length > 0;
   }
@@ -66,16 +83,13 @@ export class ReviewSession {
         isCurrent: start + offset === this.#index,
         verdict: this.#verdictOf(notice),
       }))
-      .filter(
-        ({ isCurrent, verdict }) => isCurrent || verdict !== VERDICT.REJECTED,
-      );
+      .filter(({ isCurrent, notice }) => isCurrent || !this.#isSkipped(notice));
   }
 
   /** 응답 없이 넘길 때 보여 줄 순번. 제외한 공고는 건너뛰고, 더 없으면 null */
   step(direction) {
     const isReachable = (notice, index) =>
-      Math.sign(index - this.#index) === direction &&
-      this.#verdictOf(notice) !== VERDICT.REJECTED;
+      Math.sign(index - this.#index) === direction && !this.#isSkipped(notice);
     return indexOrNull(
       direction === DIRECTION.NEXT
         ? this.#notices.findIndex(isReachable)
@@ -108,6 +122,13 @@ export class ReviewSession {
     if (nextIndex === null) return false;
     this.moveTo(nextIndex);
     return true;
+  }
+
+  /** 제외한 공고는 다시 보여 주지 않는다 */
+  #isSkipped(notice) {
+    return (
+      !this.#isRejectedList && this.#verdictOf(notice) === VERDICT.REJECTED
+    );
   }
 
   #firstUnanswered() {

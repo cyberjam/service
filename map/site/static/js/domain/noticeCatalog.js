@@ -18,7 +18,7 @@ const compareForDisplay = (a, b) =>
 export class NoticeCatalog {
   #shelters;
 
-  #noticeIds;
+  #noticesById;
 
   #loadMoreRecords;
 
@@ -38,11 +38,18 @@ export class NoticeCatalog {
     this.notices = core.notices
       .map((record) => new ProtectedNotice(record, this.#referencesOf(record)))
       .sort(compareForDisplay);
-    this.#noticeIds = new Set(this.notices.map(({ id }) => id));
+    this.#noticesById = new Map(
+      this.notices.map((notice) => [notice.id, notice]),
+    );
   }
 
   has(noticeId) {
-    return this.#noticeIds.has(noticeId);
+    return this.#noticesById.has(noticeId);
+  }
+
+  /** 지금 보호 중인 공고. 없으면 undefined */
+  find(noticeId) {
+    return this.#noticesById.get(noticeId);
   }
 
   countOnDay(day) {

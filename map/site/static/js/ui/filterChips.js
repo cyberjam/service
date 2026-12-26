@@ -86,7 +86,7 @@ export class FilterChips {
       hasPlace: state.place !== null,
       speciesFilters: listSpeciesFilters(this.#app),
       criteria: listAppearanceCriteria(this.#app),
-      rejectedCount: finder.rejectedCount(),
+      rejectedCount: finder.rejected().length,
     });
   }
 
@@ -95,9 +95,9 @@ export class FilterChips {
     const chips = hasPlace
       ? this.#createFeatureChips(criteria)
       : this.#createFilterChips(speciesFilters, criteria);
-    const restoreChip =
-      rejectedCount > 0 && this.#createRestoreChip(rejectedCount);
-    setChildren(this.#container, ...chips, restoreChip);
+    const rejectedChip =
+      rejectedCount > 0 && this.#createRejectedChip(rejectedCount);
+    setChildren(this.#container, rejectedChip, ...chips);
     if (criteria.some(hasValue)) this.#container.scrollLeft = 0;
     this.#restoreFocus(focusedName);
   }
@@ -150,9 +150,10 @@ export class FilterChips {
     );
   }
 
-  #createRestoreChip(rejectedCount) {
-    return button('chip', `제외한 ${rejectedCount}마리 복원`, () =>
-      this.#app.restoreRejected(),
+  /** 맨 앞에 두므로, 좁은 화면에서 다른 칩을 밀어내지 않게 짧게 적는다 */
+  #createRejectedChip(rejectedCount) {
+    return button('chip', `제외 ${rejectedCount}마리`, () =>
+      this.#app.openRejected(),
     );
   }
 

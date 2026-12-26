@@ -1,8 +1,7 @@
 import { element, setChildren } from '../dom.js';
 import { drawOnChange } from '../drawOnChange.js';
-import { createNoticeFace } from '../noticeFace.js';
-
-const toIds = (notices) => notices.map(({ id }) => id).join();
+import { createBlankFace, createNoticeFace } from '../noticeFace.js';
+import { vanishedText } from './statusText.js';
 
 /**
  * '우리 아이 같아요'와 '보류'로 표시한 공고를 다시 여는 버튼.
@@ -17,33 +16,51 @@ export class MarkedNotices {
 
   #heldButton = document.getElementById('held-button');
 
+  /** first 는 대표로 사진을 보여 줄 후보. 모두 지도에서 빠졌으면 undefined */
   #drawCandidates = drawOnChange(
-    (candidates) =>
-      setChildren(
-        this.#candidateButton,
-        element('span', '', createNoticeFace(candidates[0])),
-        `우리 아이 후보 ${candidates.length}마리`,
-      ),
-    toIds,
+    ({ first, totalCount, vanishedCount }) => {
+      const face = first ? createNoticeFace(first) : createBlankFace();
+      const label = element('b', '', `우리 아이 후보 ${totalCount}마리`);
+      if (vanishedCount > 0) {
+        const text = vanishedText({ totalCount, vanishedCount });
+        label.append(element('small', '', text));
+      }
+      setChildren(this.#candidateButton, element('span', '', face), label);
+    },
+    ({ first, totalCount, vanishedCount }) =>
+      [first?.id, totalCount, vanishedCount].join(),
   );
 
   constructor(app) {
     this.#app = app;
-    this.#candidateButton.addEventListener('click', () => app.openCandidates());
+    this.#candidateButton.addEventListener('click', () =>
+      this.#openCandidates(),
+    );
     this.#heldButton.addEventListener('click', () => app.openHeld());
   }
 
   render() {
     const { finder } = this.#app;
     const candidates = finder.candidates();
+    const vanishedCount = finder.vanishedCandidates().length;
+    const totalCount = candidates.length + vanishedCount;
     const heldCount = finder.held().length;
-    this.#node.hidden = candidates.length + heldCount === 0;
-    this.#candidateButton.hidden = candidates.length === 0;
-    if (candidates.length > 0) this.#drawCandidates(candidates);
+    this.#node.hidden = totalCount + heldCount === 0;
+    this.#candidateButton.hidden = totalCount === 0;
+    if (totalCount > 0) {
+      this.#drawCandidates({ first: candidates[0], totalCount, vanishedCount });
+    }
     this.#heldButton.hidden = heldCount === 0;
     this.#heldButton.textContent =
-      candidates.length > 0
+      totalCount > 0
         ? `보류 ${heldCount}마리`
         : `보류한 ${heldCount}마리 다시 보기`;
+  }
+
+  /** 지도에서 빠진 후보가 있으면 그 상태부터 알린다 */
+  #openCandidates() {
+    const hasVanished = this.#app.finder.vanishedCandidates().length > 0;
+    if (hasVanished) this.#app.openVanishedCandidates();
+    else this.#app.openCandidates();
   }
 }

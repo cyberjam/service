@@ -32,6 +32,7 @@ export const summarizeNearby = (app) => {
     coverage,
     unansweredCount: unanswered.length,
     newCount: finder.newOnes().length,
+    resumeIndex: finder.resumeIndex(),
     urgentCount: unanswered.filter(isUrgent).length,
     answeredCount: finder.answeredNearby().length,
     isSimilarFirst: hasAppearance(state.appearance),
@@ -95,10 +96,15 @@ export const missingConditionText = ({ species, lostDay }) => {
   return lostDay ? '' : '실종일을 선택하세요';
 };
 
-/** 신규 공고가 있으면 카드도 신규부터 보여 준다 */
-const reviewLabel = ({ newCount, isSimilarFirst }) => {
+/**
+ * 처음부터 볼 때가 아니면 어디부터 보여 주는지 알린다. 신규 공고, 보던 공고 순이고 해당하지 않으면 ''.
+ * \u00a0 은 버튼이 좁아도 순번 앞에서만 줄이 바뀌게 하는 공백이다.
+ */
+const startLabel = ({ newCount, resumeIndex, unansweredCount }) => {
   if (newCount > 0) return `신규 ${newCount}마리 확인`;
-  return isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
+  if (resumeIndex === 0) return '';
+  const position = `${resumeIndex + 1}\u00a0/\u00a0${unansweredCount}`;
+  return `이어서\u00a0확인 (${position})`;
 };
 
 /**
@@ -106,18 +112,25 @@ const reviewLabel = ({ newCount, isSimilarFirst }) => {
  * opensGuide 가 true 면 대응 방법을, false 면 공고 카드를 연다.
  */
 export const nextActions = (nearby) => {
-  const { unansweredCount, isTooEarly } = nearby;
+  const { unansweredCount, isTooEarly, isSimilarFirst } = nearby;
   const guide = { label: '연락처·대응 방법', opensGuide: true };
   if (unansweredCount === 0) return { primary: guide, secondary: null };
   if (isTooEarly) {
-    const label = `공고 ${unansweredCount}마리 확인`;
+    const label = startLabel(nearby) || `공고 ${unansweredCount}마리 확인`;
     return { primary: guide, secondary: { label, opensGuide: false } };
   }
+  const defaultLabel = isSimilarFirst ? '비슷한 순 보기' : '공고 확인하기';
   return {
-    primary: { label: reviewLabel(nearby), opensGuide: false },
+    primary: { label: startLabel(nearby) || defaultLabel, opensGuide: false },
     secondary: { ...guide, label: '관할 보호소 연락처·대응 방법' },
   };
 };
+
+/** 지도에서 빠진 우리 아이 후보가 있으면 후보 버튼에 적는 안내 */
+export const vanishedText = ({ totalCount, vanishedCount }) =>
+  vanishedCount === totalCount
+    ? '상태 확인 필요'
+    : `${vanishedCount}마리 상태 확인 필요`;
 
 /** 실종 위치를 지정하기 전의 안내문 */
 export const leadText = ({ isStale, collectedText }) =>

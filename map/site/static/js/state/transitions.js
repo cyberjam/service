@@ -1,8 +1,14 @@
 import { keepForSpecies, NO_APPEARANCE } from '../domain/appearance.js';
-import { pruneKnownIds, snapshotNearbyIds } from '../domain/noticeHistory.js';
+import { pruneKnownIds } from '../domain/noticeHistory.js';
+import { isSamePosition } from '../domain/place.js';
 import { chooseRadius } from '../domain/searchRadius.js';
 import { VERDICT } from '../domain/verdict.js';
+import {
+  refreshCandidateDetails,
+  toCandidateDetails,
+} from './candidateDetails.js';
 import { createInitialState } from './searchState.js';
+import { enterPlace, leavePlace, updateKnownIds } from './visitedPlaces.js';
 
 /**
  * 사용자 동작에 따른 상태 변화를 계산하는 순수 함수 모음.
@@ -21,21 +27,20 @@ const appearanceFor = (state, species) =>
     ? state.appearance
     : keepForSpecies(state.appearance, species);
 
-const isSamePosition = (place, other) =>
-  place?.lng === other.lng && place.lat === other.lat;
-
-/** 같은 위치를 다시 지정했으면 그동안 확인하지 않은 신규 공고를 계속 신규로 표시한다 */
-const knownIdsAt = (catalog, state, place) =>
-  state.knownNoticeIds && isSamePosition(state.place, place)
-    ? state.knownNoticeIds
-    : snapshotNearbyIds(catalog, place);
-
 export const selectPlace = (catalog, state, place) =>
   withRadius(catalog, state, {
     place,
     isRadiusChosen: false,
-    knownNoticeIds: knownIdsAt(catalog, state, place),
+    ...enterPlace(catalog, state, place),
   });
+
+/** 실종 조건을 처음 상태로 돌린다. 공고별 응답과 위치별 신규 판단 기준은 유지한다 */
+export const clearPlace = (state) => ({
+  ...createInitialState(),
+  verdicts: state.verdicts,
+  candidateDetails: state.candidateDetails,
+  visitedPlaces: leavePlace(state),
+});
 
 /**
  * 공유 링크나 북마크에 담긴 실종 조건을 적용한다.
@@ -51,14 +56,15 @@ export const applySharedSearch = (catalog, state, shared) => {
     species,
     lostDay: shared.lostDay || kept.lostDay,
     appearance: appearanceFor(kept, species),
-    knownNoticeIds: knownIdsAt(catalog, state, shared.place),
+    ...enterPlace(catalog, state, shared.place),
   });
 };
 
 /** 다시 방문했을 때, 그사이 바뀐 공고에 맞춰 저장된 상태를 정리한다 */
 export const resumeVisit = (catalog, state) =>
   withRadius(catalog, state, {
-    knownNoticeIds: pruneKnownIds(catalog, state.knownNoticeIds),
+    ...updateKnownIds(state, (ids) => pruneKnownIds(catalog, ids)),
+    candidateDetails: refreshCandidateDetails(catalog, state),
   });
 
 export const selectSpecies = (catalog, state, species) =>
@@ -84,8 +90,26 @@ export const selectRadius = (radiusKm) => ({
 
 /** 공고에 대한 응답을 기록한다. verdict 가 없으면 응답을 지운다 */
 export const recordVerdict = (state, notice, verdict) => {
-  const { [notice.id]: previousVerdict, ...others } = state.verdicts;
-  return { verdicts: verdict ? { ...others, [notice.id]: verdict } : others };
+  const { id } = notice;
+  const { [id]: previousVerdict, ...verdicts } = state.verdicts;
+  const { [id]: previousDetails, ...details } = state.candidateDetails;
+  if (verdict) verdicts[id] = verdict;
+  if (verdict === VERDICT.CANDIDATE) details[id] = toCandidateDetails(notice);
+  return { verdicts, candidateDetails: details };
+};
+
+/** 링크에 담긴 우리 아이 후보를 더한다. 이미 응답한 공고와 지금 자료에 없는 공고는 제외한다 */
+export const addSharedCandidates = (catalog, state, noticeIds) => {
+  const addedIds = noticeIds.filter(
+    (id) => catalog.has(id) && !state.verdicts[id],
+  );
+  const added = addedIds.map((id) => [id, VERDICT.CANDIDATE]);
+  const verdicts = { ...state.verdicts, ...Object.fromEntries(added) };
+  const candidateDetails = refreshCandidateDetails(catalog, {
+    ...state,
+    verdicts,
+  });
+  return { verdicts, candidateDetails };
 };
 
 export const clearRejected = (state) => ({
@@ -96,7 +120,6 @@ export const clearRejected = (state) => ({
   ),
 });
 
-/** 카드로 확인한 공고는 더 이상 신규로 표시하지 않는다 */
-export const acknowledgeNotice = (state, notice) => ({
-  knownNoticeIds: [...state.knownNoticeIds, notice.id],
-});
+/** 카드로 확인한 공고는 더 이상 신규로 표시하지 않는다. 실종 위치를 바꿔도 같다 */
+export const acknowledgeNotice = (state, { id }) =>
+  updateKnownIds(state, (ids) => [...new Set([...ids, id])]);

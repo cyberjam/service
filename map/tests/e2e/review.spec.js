@@ -127,7 +127,7 @@ test('카드를 다시 열고 뒤로 가도 그사이 바꾼 조건은 남는다
   await expect(map.toast).toBeHidden();
 });
 
-test('아니에요로 응답한 공고는 지도에서 빠지고 복원할 수 있다', async ({
+test('아니에요로 응답한 공고는 지도에서 빠지고 제외를 취소할 수 있다', async ({
   map,
   page,
 }) => {
@@ -138,7 +138,9 @@ test('아니에요로 응답한 공고는 지도에서 빠지고 복원할 수 �
   await map.closeSheet();
   await expect(map.count).toHaveText(`${count - 1}마리 남음`);
 
-  await page.getByRole('button', { name: '제외한 1마리 복원' }).click();
+  await page.getByRole('button', { name: '제외 1마리' }).click();
+  await map.answer('제외 취소');
+  await map.closeSheet();
   await expect(map.count).toHaveText(`${count}마리`);
 });
 

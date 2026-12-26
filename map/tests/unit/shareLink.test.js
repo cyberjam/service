@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  candidateIdsIn,
   fromShareHash,
+  hasSameSearch,
   toShareHash,
 } from '../../site/static/js/state/shareLink.js';
 import { createState, YEONNAM } from './support/fixtures.js';
@@ -19,7 +21,7 @@ test('공유 링크로 실종 조건을 그대로 전달한다', () => {
   assert.equal(shared.lostDay, '20261220');
   assert.equal(shared.species, 'dog');
   assert.equal(shared.preferredRadiusKm, 5);
-  assert.equal(toShareHash(shared), toShareHash(state));
+  assert.equal(hasSameSearch(shared, state), true);
 });
 
 test('반경을 직접 선택했는지는 지명보다 좁은 반경일 때만 전달한다', () => {
@@ -33,11 +35,43 @@ test('반경을 직접 선택했는지는 지명보다 좁은 반경일 때만 �
 
 test('실종 위치가 없으면 주소에 아무것도 담지 않는다', () => {
   assert.equal(toShareHash(createState()), '');
+  const verdicts = { 123: 'candidate' };
+  assert.equal(toShareHash(createState({ verdicts })), '');
 });
 
-test('응답과 외형 조건은 링크에 담지 않는다', () => {
-  const state = createState({ place: YEONNAM, verdicts: { 123: 'candidate' } });
-  assert.ok(!toShareHash(state).includes('123'));
+test('응답 중에서는 우리 아이 후보만 링크에 담는다', () => {
+  const verdicts = { 123: 'candidate', 456: 'rejected', 789: 'held' };
+  const hash = toShareHash(createState({ place: YEONNAM, verdicts }));
+  assert.deepEqual(candidateIdsIn(hash), ['123']);
+  assert.doesNotMatch(hash, /456|789/);
+});
+
+test('후보가 많으면 최근에 표시한 10건만 링크에 담는다', () => {
+  const ids = Array.from({ length: 12 }, (_, index) =>
+    String(999999999999999 - index),
+  );
+  const verdicts = Object.fromEntries(ids.map((id) => [id, 'candidate']));
+  const hash = toShareHash(createState({ place: YEONNAM, verdicts }));
+  assert.deepEqual(candidateIdsIn(hash), ids.slice(2));
+});
+
+test('후보를 담지 않은 예전 링크에서는 실종 조건만 읽는다', () => {
+  const hash =
+    '#place=%EC%97%B0%EB%82%A8%EB%8F%99&lng=126.92&lat=37.56&type=town' +
+    '&district=&size=0.8&radius=5&lost=20261220&species=dog';
+  const { place, preferredRadiusKm, lostDay } = fromShareHash(hash);
+  assert.deepEqual(
+    [place.name, preferredRadiusKm, lostDay],
+    ['연남동', 5, '20261220'],
+  );
+  assert.deepEqual(candidateIdsIn(hash), []);
+});
+
+test('실종 조건이 같은지 비교할 때 우리 아이 후보는 보지 않는다', () => {
+  const state = createState({ place: YEONNAM });
+  const verdicts = { 123: 'candidate' };
+  assert.equal(hasSameSearch({ ...state, verdicts }, state), true);
+  assert.equal(hasSameSearch({ ...state, lostDay: '20261220' }, state), false);
 });
 
 test('실종 위치가 없거나 잘못된 주소는 무시한다', () => {

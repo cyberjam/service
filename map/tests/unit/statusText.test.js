@@ -10,6 +10,7 @@ import {
   nearbyStatus,
   nextActions,
   summarizeNearby,
+  vanishedText,
 } from '../../site/static/js/ui/panel/statusText.js';
 import {
   createCatalog,
@@ -173,9 +174,17 @@ test('아직 고르지 않은 실종 조건만 묻는다', () => {
 
 /** 버튼에 적은 문구. 두 번째 버튼이 없으면 하나만 */
 const buttonsFor = (facts) => {
-  const nearby = { unansweredCount: 12, newCount: 0, ...facts };
+  const nearby = {
+    unansweredCount: 12,
+    newCount: 0,
+    resumeIndex: 0,
+    ...facts,
+  };
   const { primary, secondary } = nextActions(nearby);
-  return [primary, secondary].filter(Boolean);
+  return [primary, secondary].filter(Boolean).map((action) => ({
+    ...action,
+    label: action.label.replaceAll('\u00a0', ' '),
+  }));
 };
 
 test('확인할 공고가 있으면 공고 확인을 먼저 권한다', () => {
@@ -198,9 +207,32 @@ test('공고 확인 버튼은 어떤 공고부터 보여 주는지 알린다', (
   const reviewLabel = (facts) => buttonsFor(facts)[0].label;
   assert.equal(reviewLabel({ newCount: 3 }), '신규 3마리 확인');
   assert.equal(reviewLabel({ isSimilarFirst: true }), '비슷한 순 보기');
+  assert.equal(reviewLabel({ resumeIndex: 9 }), '이어서 확인 (10 / 12)');
   assert.equal(
-    reviewLabel({ isSimilarFirst: true, newCount: 3 }),
+    reviewLabel({ isSimilarFirst: true, resumeIndex: 9 }),
+    '이어서 확인 (10 / 12)',
+  );
+  assert.equal(
+    reviewLabel({ isSimilarFirst: true, resumeIndex: 9, newCount: 3 }),
     '신규 3마리 확인',
+  );
+});
+
+test('실종 직후에도 신규 공고와 보던 공고가 있으면 버튼에 알린다', () => {
+  const secondLabel = (facts) =>
+    buttonsFor({ isTooEarly: true, ...facts })[1].label;
+  assert.equal(secondLabel({ newCount: 3 }), '신규 3마리 확인');
+  assert.equal(secondLabel({ resumeIndex: 9 }), '이어서 확인 (10 / 12)');
+});
+
+test('지도에서 빠진 우리 아이 후보가 있으면 후보 버튼에 함께 알린다', () => {
+  assert.equal(
+    vanishedText({ totalCount: 3, vanishedCount: 1 }),
+    '1마리 상태 확인 필요',
+  );
+  assert.equal(
+    vanishedText({ totalCount: 2, vanishedCount: 2 }),
+    '상태 확인 필요',
   );
 });
 

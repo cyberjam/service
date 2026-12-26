@@ -101,7 +101,7 @@ test('홈 화면에 추가하는 방법을 기기에 맞게 안내한다', () =>
     createSections({ device }).get('홈 화면에 추가')?.join(' ');
   const iosGuide = guideFor({ isIos: true });
   assert.match(iosGuide, /공유 버튼을 누르고 ‘홈 화면에 추가’/);
-  assert.match(iosGuide, /공고별 응답은 홈 화면 앱에 따로 저장/);
+  assert.match(iosGuide, /실종 조건과 우리 아이 후보만 이어지고/);
   const guide = guideFor({ isIos: false });
   assert.match(guide, /브라우저 메뉴에서 ‘홈 화면에 추가’/);
   assert.doesNotMatch(guide, /따로 저장/);
