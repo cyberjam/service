@@ -33,6 +33,7 @@ import { ShareButton } from './ui/shareButton.js';
 import { Sheet } from './ui/sheet/sheet.js';
 import { StatusPanel } from './ui/statusPanel.js';
 import { Toast } from './ui/toast.js';
+import { ZoomButtons } from './ui/zoomButtons.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -222,14 +223,20 @@ export class App {
    * @param {object} [animation]  PinLayer.render 의 옵션
    */
   renderPins(animation) {
-    this.pins.render(animation);
-    this.mapView.renderPlaceNames(this.pins.anchors);
+    this.mapView.runAfterRelease(() => {
+      this.pins.render(animation);
+      this.mapView.renderPlaceNames(this.pins.anchors);
+    });
   }
 
   // ── 알림 ───────────────────────────────────────────────
 
   toast(message, action) {
     this.#toast.show(message, action);
+  }
+
+  get isToastOpen() {
+    return this.#toast.isOpen;
   }
 
   /** @param {string} what  조사까지 붙인 대상. '전화번호를' */
@@ -262,6 +269,7 @@ export class App {
     this.backButton = new BackButton(() => this.#onBack());
     this.aboutDialog = new AboutDialog(this);
     this.shareButton = new ShareButton(this, byId('share-button'));
+    this.zoomButtons = new ZoomButtons(this);
   }
 
   #connectMap() {
@@ -270,19 +278,7 @@ export class App {
     this.mapView.onUserMove(() => {
       if (this.replay.mode === REPLAY_MODE.INTRO) this.replay.pause();
     });
-    this.mapView.onLongPress((point, afterRelease) =>
-      this.#placeByLongPress(point, afterRelease),
-    );
-    this.#connectZoomButton('zoom-in', () => this.mapView.zoomIn());
-    this.#connectZoomButton('zoom-out', () => this.mapView.zoomOut());
-  }
-
-  /** 재생 중에 확대하면 핀이 계속 바뀌어 보던 곳을 놓치므로 재생을 멈춘다 */
-  #connectZoomButton(id, zoom) {
-    byId(id).addEventListener('click', () => {
-      this.replay.pause();
-      zoom();
-    });
+    this.mapView.onLongPress((point) => this.#placeByLongPress(point));
   }
 
   #connectWindow() {
@@ -400,10 +396,10 @@ export class App {
     else window.history.back();
   }
 
-  #placeByLongPress(point, afterRelease) {
+  #placeByLongPress(point) {
     const previous = this.state;
     this.setPlace(this.catalog.regionIndex.placeAt(point), { fly: false });
-    afterRelease(() => {
+    this.mapView.runAfterRelease(() => {
       this.flyToSearchArea();
       this.#toastWithUndo('실종 위치를 변경했어요', previous);
     });

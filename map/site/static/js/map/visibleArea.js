@@ -12,7 +12,7 @@
 
 /** CSS 의 화면 구분과 같다. 두 화면에서는 현황판이 왼쪽에, 나머지에서는 아래쪽에 있다 */
 const isLandscapePhone = ({ width, height }) => width >= 560 && height <= 520;
-const isWide = ({ width, height }) => width >= 820 && height > 520;
+export const isWide = ({ width, height }) => width >= 820 && height > 520;
 
 /** 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격 */
 const COUNTRY_MARGIN = {
@@ -85,6 +85,21 @@ export const countryPadding = (screen) => createPadding(screen, COUNTRY_MARGIN);
 /** 검색 범위를 맞출 때 Leaflet fitBounds 에 넘기는 여백 */
 export const searchAreaPadding = (screen) =>
   createPadding(screen, SEARCH_MARGIN);
+
+/**
+ * 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다.
+ * @returns {[number, number]}
+ */
+export const uncoveredCenter = (screen) => {
+  const {
+    paddingTopLeft: [left, top],
+    paddingBottomRight: [right, bottom],
+  } = searchAreaPadding(screen);
+  return [
+    (left + screen.width - right) / 2,
+    (top + screen.height - bottom) / 2,
+  ];
+};
 
 /** 휴대폰에서 검색창 아래쪽 끝 */
 const SEARCH_BAR_BOTTOM = 64;

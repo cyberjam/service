@@ -13,6 +13,10 @@ export class Toast {
     this.#node = node;
   }
 
+  get isOpen() {
+    return !this.#node.hidden;
+  }
+
   /** @param {{ label: string, onSelect: () => void }} [action] 되돌리기 같은 후속 동작 */
   show(message, action) {
     setChildren(

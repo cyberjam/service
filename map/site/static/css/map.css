@@ -37,6 +37,8 @@
   z-index: 600;
 }
 
+/* 확대하는 동안 지워지는 타일이 터치를 받으면 두 손가락 확대가 도중에 멈춘다 */
+.leaflet-tile-container,
 .leaflet-pane > svg path {
   pointer-events: none;
 }
@@ -181,12 +183,14 @@
   background: var(--color-surface-soft) center / cover no-repeat;
 }
 
+/* 사진이 도착해 발바닥이 지워져도 그 위를 누르던 손가락으로 지도를 계속 끌 수 있게 한다 */
 .face svg {
   position: absolute;
   inset: 20%;
   width: 60%;
   height: 60%;
   color: var(--color-text-faint);
+  pointer-events: none;
 }
 
 /* 오른쪽 위: 한 핀에 모인 공고 수 */
