@@ -1,10 +1,9 @@
 /** 지도의 확대·축소 버튼 */
 import { JsonStorage } from '../state/jsonStorage.js';
+import { isTouchScreen } from './touch.js';
 
 const PINCH_HINT = '두 손가락으로도 확대·축소돼요';
 const HINT_STORAGE_KEY = 'danyang-map-pinch-hint-v1';
-
-const isTouchScreen = () => window.matchMedia('(pointer: coarse)').matches;
 
 export class ZoomButtons {
   #app;
