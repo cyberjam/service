@@ -32,6 +32,11 @@
   display: none;
 }
 
+/* 카드를 쓸어내려 닫을 때 브라우저의 새로고침이 함께 되지 않게 한다 */
+html:has(.sheet-open) {
+  overscroll-behavior: none;
+}
+
 /* ── 머리글 ── */
 
 .sheet-header {
@@ -40,7 +45,20 @@
   align-items: center;
   gap: 4px;
   min-height: 52px;
-  padding: 4px 6px 4px 18px;
+  padding: 10px 6px 4px 18px;
+}
+
+/* 쓸어내려 닫을 수 있다는 표시(pullDown.js) */
+.sheet-header::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-text-faint);
+  transform: translateX(-50%);
 }
 
 /* 화면이 좁거나 글자가 크면 되돌리기가 제목 아래 줄로 내려간다 */
@@ -186,7 +204,7 @@
   min-height: 30vh;
   padding: 0 18px 14px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   touch-action: pan-y pinch-zoom;
 }
 
@@ -304,6 +322,15 @@
   color: var(--color-text);
   font-weight: 700;
   text-decoration: none;
+}
+
+/* 로딩 문구에 손가락을 댄 사이에 사진으로 바뀌어도 스와이프가 끊기지 않게, 터치는 바깥 요소가 받는다 */
+.photo-page .photo-message {
+  pointer-events: none;
+}
+
+.photo-page .photo-message button {
+  pointer-events: auto;
 }
 
 .page-button {
@@ -613,6 +640,14 @@
     max-height: none;
     padding-bottom: 0;
   }
+
+  .sheet-header {
+    padding-top: 4px;
+  }
+
+  .sheet-header::before {
+    display: none;
+  }
 }
 
 @media (min-width: 820px) and (min-height: 521px) {
@@ -653,7 +688,7 @@
 
     display: block;
     max-height: calc(100% - env(safe-area-inset-top));
-    overscroll-behavior: contain;
+    overscroll-behavior: none;
     scroll-padding-bottom: 130px;
   }
 

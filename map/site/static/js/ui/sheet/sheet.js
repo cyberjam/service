@@ -12,6 +12,7 @@ import { centerCurrentThumb, createNoticeStrip } from './noticeStrip.js';
 import { describeLastNotice } from './noticeText.js';
 import { preloadPhoto } from './photoPage.js';
 import { PhotoViewer } from './photoViewer.js';
+import { listenToPullDown } from './pullDown.js';
 import { listenToSwipe } from './swipe.js';
 import { createVanishedCandidates } from './vanishedCandidates.js';
 
@@ -86,6 +87,10 @@ export class Sheet {
       allowedDirections: (target) => this.#swipeDirections(target),
       scrollsSideways: (target) => target.closest('.photo-roll') !== null,
       onSwipe: (direction) => this.#step(direction),
+    });
+    listenToPullDown(node, {
+      findSurface: (target) => this.#findPullSurface(target),
+      onClose: () => this.#leave(),
     });
     watchPageZoom((isZoomed) => node.classList.toggle('page-zoomed', isZoomed));
     window.addEventListener('keydown', (event) => this.#onKeyDown(event));
@@ -403,6 +408,16 @@ export class Sheet {
     );
   }
 
+  /** 아래로 쓸어내려 닫을 화면. 위로 더 스크롤할 내용이 있거나 확대한 화면을 옮기는 중이면 null */
+  #findPullSurface(target) {
+    if (isPageZoomed()) return null;
+    const enlargedPhoto = target.closest('.photo-viewer.enlarged');
+    if (enlargedPhoto) return enlargedPhoto;
+    const scrollers = [this.#node, target.closest('.sheet-body')];
+    const isScrolled = scrollers.some((scroller) => scroller?.scrollTop > 0);
+    return isScrolled ? null : this.#node;
+  }
+
   #onKeyDown(event) {
     const isDialogOpen = document.querySelector('dialog[open]') !== null;
     if (!this.isOpen || isDialogOpen || isShortcut(event)) return;
@@ -410,7 +425,7 @@ export class Sheet {
     if (event.key in ARROW_KEY_DIRECTION) this.#onArrowKey(event);
   }
 
-  /** 사진을 크게 보고 있으면 사진만 닫는다 */
+  /** 크게 본 사진이 있으면 사진만 닫는다 */
   #leave() {
     if (this.#photoViewer?.isEnlarged) this.#photoViewer.shrink();
     else this.close();
