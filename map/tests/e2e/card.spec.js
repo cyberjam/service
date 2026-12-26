@@ -6,6 +6,7 @@ import { centerOf, drag, spread } from './support/touch.js';
 const DOUBLE_TAP_GAP_MS = 600;
 const FLICK_MS = 80;
 const PINCH_MS = 400;
+const PC_SIZE = { width: 1280, height: 800 };
 
 const tapPointTwice = async (page, [x, y]) => {
   await page.touchscreen.tap(x, y);
@@ -35,8 +36,8 @@ const readVisiblePage = (page) =>
 const expectPageScale = (page) =>
   expect.poll(async () => (await readVisiblePage(page)).scale);
 
-/** 카드의 사진 위에서 두 손가락을 벌려 화면을 확대한다 */
-const enlargePhoto = async (page) => {
+/** 카드의 사진 위에서 두 손가락을 벌려 화면 전체를 확대한다 */
+const zoomPage = async (page) => {
   const center = await centerOf(page.locator('.photo-viewer'));
   await spread(page, { center, gaps: [60, 180], durationMs: PINCH_MS });
   await expectPageScale(page).toBeGreaterThan(1.2);
@@ -73,6 +74,44 @@ test('사진을 두 번 탭해도 크게 본 사진이 바로 닫히지 않는�
   await expect(
     map.sheet.getByRole('button', { name: '사진 닫기' }).first(),
   ).toBeVisible();
+});
+
+test('크게 본 사진이 화면을 덮는 동안에는 뒤의 버튼에 포커스를 둘 수 없다', async ({
+  map,
+  page,
+}) => {
+  const photo = map.sheet.getByRole('button', { name: /사진 크게 보기$/ });
+  const holdButton = answerButton(map, '보류');
+  await map.startReview();
+  await photo.first().press('Enter');
+  await holdButton.focus();
+  await expect(holdButton).not.toBeFocused();
+
+  // 넓은 화면에서는 사진 옆의 카드를 계속 쓸 수 있다
+  const phoneSize = page.viewportSize();
+  await page.setViewportSize(PC_SIZE);
+  await holdButton.focus();
+  await expect(holdButton).toBeFocused();
+
+  await page.setViewportSize(phoneSize);
+  await expect(holdButton).not.toBeFocused();
+  await page.keyboard.press('Escape');
+  await holdButton.focus();
+  await expect(holdButton).toBeFocused();
+});
+
+test('키보드로는 현재 썸네일만 거치고 방향키로 다른 공고를 본다', async ({
+  map,
+  page,
+}) => {
+  await map.startReview();
+  await page.locator('.thumb[aria-current]').focus();
+  await page.keyboard.press('Tab');
+  await expect(
+    map.sheet.getByRole('button', { name: '다음 공고' }),
+  ).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(map.sheetTitle).toContainText('2 /');
 });
 
 test('지도를 두 번 탭해 카드를 닫아도 그 자리에 나타난 조건은 열리지 않는다', async ({
@@ -127,7 +166,7 @@ test('두 손가락으로 확대한 동안에는 스와이프해도 공고가 �
   await swipeText(page, [-80, 0]);
   await expect(map.sheetTitle).toContainText('2 /');
 
-  const [x, y] = await enlargePhoto(page);
+  const [x, y] = await zoomPage(page);
   await drag(page, { from: [x + 60, y], to: [x - 60, y] });
   await expect(map.sheetTitle).toContainText('2 /');
 });
@@ -137,7 +176,7 @@ test('사진을 확대한 채 카드를 닫아도 지도에서 오므려 화면�
   page,
 }) => {
   await map.startReview();
-  await enlargePhoto(page);
+  await zoomPage(page);
   await page.keyboard.press('Escape');
   await expect(map.sheet).toBeHidden();
 

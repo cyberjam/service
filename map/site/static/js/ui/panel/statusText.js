@@ -1,6 +1,7 @@
 /** 현황판 문구. 알릴 내용을 고르고 문장으로 만든다 */
 import { hasAppearance } from '../../domain/appearance.js';
 import { formatMonthDay } from '../../domain/dates.js';
+import { findSearchStart } from '../../domain/foundDay.js';
 import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 import { FIRST_REFRESH_TEXT } from '../../domain/refreshSchedule.js';
 
@@ -51,8 +52,8 @@ const joinByPriority = (messages) =>
 /** 확인할 공고가 없는 이유 */
 const describeEmptyResult = ({ answeredCount, lostDay, firstDay }) => {
   if (answeredCount > 0) return `${answeredCount}마리 확인 완료`;
-  if (lostDay) return '보호 중인 동물 없음';
-  return `${formatMonthDay(firstDay)} 이후 발견된 동물 없음`;
+  const searchStart = findSearchStart(lostDay, firstDay);
+  return `${formatMonthDay(searchStart)} 이후 발견된 동물 없음`;
 };
 
 /** 갱신이 지연됐을 때는 언제 데이터인지 날짜까지 적는다 */
@@ -126,11 +127,31 @@ export const nextActions = (nearby) => {
   };
 };
 
-/** 지도에서 빠진 우리 아이 후보가 있으면 후보 버튼에 적는 안내 */
-export const vanishedText = ({ totalCount, vanishedCount }) =>
-  vanishedCount === totalCount
+/** 지도에서 빠진 공고가 있을 때의 안내. 없으면 '' */
+const describeVanished = ({ totalCount, vanishedCount }) => {
+  if (vanishedCount === 0) return '';
+  return vanishedCount === totalCount
     ? '상태 확인 필요'
     : `${vanishedCount}마리 상태 확인 필요`;
+};
+
+/** 우리 아이 후보 버튼의 문구. vanishedCount 는 totalCount 의 일부다 */
+export const candidateLabel = (counts) => ({
+  text: `우리 아이 후보 ${counts.totalCount}마리`,
+  note: describeVanished(counts),
+});
+
+/** 보류 버튼의 문구 */
+export const heldLabel = (counts) => ({
+  text: `보류한 ${counts.totalCount}마리 다시 보기`,
+  note: describeVanished(counts),
+});
+
+/** 우리 아이 후보 버튼 옆에 두는 보류 버튼의 문구. 폭 360px 휴대폰에서도 한 줄에 들어가게 짧게 쓴다 */
+export const shortHeldLabel = ({ totalCount, vanishedCount }) => ({
+  text: `보류 ${totalCount}마리`,
+  note: vanishedCount > 0 ? '상태 확인' : '',
+});
 
 /** 실종 위치를 지정하기 전의 안내문 */
 export const leadText = ({ isStale, collectedText }) =>

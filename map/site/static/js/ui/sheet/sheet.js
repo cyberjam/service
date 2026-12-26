@@ -18,7 +18,7 @@ import { preloadPhoto } from './photoPage.js';
 import { PhotoViewer } from './photoViewer.js';
 import { listenToPullDown } from './pullDown.js';
 import { listenToSwipe } from './swipe.js';
-import { createVanishedCandidates } from './vanishedCandidates.js';
+import { createVanishedNotices } from './vanishedNotices.js';
 
 const CLOSE_ICON_SIZE = 22;
 
@@ -146,13 +146,14 @@ export class Sheet {
     this.#showGuide();
   }
 
-  openVanishedCandidates() {
+  /** 그 응답을 한 뒤 지도에서 빠진 공고의 상태를 보여 준다 */
+  openVanished(verdict) {
     this.#open();
     this.#session = null;
-    this.#showVanishedCandidates();
+    this.#showVanished(verdict);
   }
 
-  /** 날짜나 후보 목록이 바뀌었을 때 보고 있던 내용을 다시 그린다 */
+  /** 날짜나 응답이 바뀌었을 때 보고 있던 내용을 다시 그린다 */
   refresh() {
     if (this.isOpen) this.#redraw();
   }
@@ -161,7 +162,7 @@ export class Sheet {
     if (!this.isOpen) return;
     this.#session = null;
     this.#photoViewer = null;
-    this.#releasePhotoLayer();
+    this.#resetView();
     this.#releaseSheet();
     this.#releaseSheet = null;
     this.#node.hidden = true;
@@ -205,10 +206,19 @@ export class Sheet {
   // ── 그리기 ─────────────────────────────────────────────
 
   #showCard() {
-    this.#redraw = () => this.#showCard();
+    this.#drawCard();
+    const { current: notice, upcoming } = this.#session;
+    this.#showOnMap(notice);
+    this.#app.markSeen(notice);
+    this.#onView(this.#session);
+    if (upcoming) preloadPhoto(upcoming);
+  }
+
+  /** 카드의 내용만 그린다. 확인한 기록까지 저장하면 다른 탭에서 방금 한 응답을 덮어쓸 수 있다 */
+  #drawCard() {
+    this.#redraw = () => this.#drawCard();
     const session = this.#session;
-    const { current: notice, upcoming } = session;
-    this.#photoViewer = this.#createPhotoViewer(notice);
+    this.#photoViewer = this.#createPhotoViewer(session.current);
     const { title, body, footer } = createNoticeCard(this.#app, session, {
       photo: this.#photoViewer.node,
       onAnswer: (verdict) => this.#answer(verdict),
@@ -220,14 +230,10 @@ export class Sheet {
       createNoticeStrip(session, (index) => this.#moveTo(index));
     this.#fill(title, strip, body, footer);
     if (strip) centerCurrentThumb(strip);
-    this.#showOnMap(notice);
-    this.#app.markSeen(notice);
-    this.#onView(session);
-    if (upcoming) preloadPhoto(upcoming);
   }
 
   #createPhotoViewer(notice) {
-    this.#releasePhotoLayer();
+    this.#resetView();
     return new PhotoViewer(notice, {
       isRevealed: this.#revealedNoticeIds.has(notice.id),
       onReveal: () => this.#onReveal(notice),
@@ -256,12 +262,12 @@ export class Sheet {
   }
 
   #closePhotoLayer() {
-    this.#releasePhotoLayer();
+    this.#resetView();
     this.#app.doubleTapGuard.start();
   }
 
-  /** 사진을 작게 하거나, 내용을 바꾸거나, 카드를 닫을 때 호출한다 */
-  #releasePhotoLayer() {
+  /** 내리던 화면을 제자리에 두고, 사진을 크게 보느라 바꾼 것을 되돌린다. 내용을 바꾸거나 닫을 때 호출한다 */
+  #resetView() {
     this.#cancelPull();
     this.#releasePhoto?.();
     this.#releasePhoto = null;
@@ -274,17 +280,17 @@ export class Sheet {
     if (state.place) mapView.focusOn(state.place, { zoom: GUIDE_ZOOM });
   }
 
-  /** 지울 후보가 더 없으면 닫는다 */
-  #showVanishedCandidates() {
-    this.#redraw = () => this.#showVanishedCandidates();
-    if (this.#app.finder.vanishedCandidates().length === 0) this.close();
-    else this.#showPage(createVanishedCandidates(this.#app));
+  /** 지울 공고가 더 없으면 닫는다 */
+  #showVanished(verdict) {
+    this.#redraw = () => this.#showVanished(verdict);
+    if (this.#app.finder.vanished(verdict).length === 0) this.close();
+    else this.#showPage(createVanishedNotices(this.#app, verdict));
   }
 
   /** 공고 카드가 아닌 화면을 보여 준다 */
   #showPage({ title, body }) {
     this.#photoViewer = null;
-    this.#releasePhotoLayer();
+    this.#resetView();
     this.#fill([title], body);
     this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });

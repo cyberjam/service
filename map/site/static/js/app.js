@@ -29,6 +29,7 @@ import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
 import { DoubleTapGuard } from './ui/doubleTapGuard.js';
 import { FilterChips } from './ui/filterChips.js';
+import { MARKED_TEXT } from './ui/markedText.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
 import { SearchBox } from './ui/searchBox.js';
@@ -183,15 +184,12 @@ export class App {
   /** 범위 안의 공고를 순서대로 확인하고, 다 보면 대응 방법으로 이어간다. 신규 공고나 보던 공고부터 연다 */
   openNearby() {
     const title = hasAppearance(this.state.appearance) ? '비슷한 순' : '거리순';
-    const newCount = this.finder.newOnes().length;
-    const resumeIndex = this.finder.resumeIndex();
-    // 신규 공고부터 볼 때는 보던 공고까지 와야 순번을 새로 기록한다. 신규만 보고 닫아도 보던 순번이 남는다
-    const firstRecordedIndex =
-      newCount > 0 ? Math.max(newCount, resumeIndex) : 0;
+    const { newCount, startIndex, firstRecordedIndex } =
+      this.finder.reviewStart();
     this.sheet.openReview(this.finder.unanswered(), title, {
       endsWithGuide: true,
       newCount,
-      startIndex: newCount > 0 ? 0 : resumeIndex,
+      startIndex,
       onView: ({ current, index }) => {
         if (index >= firstRecordedIndex) this.#recordLastViewed(current);
       },
@@ -219,16 +217,17 @@ export class App {
     this.sheet.openReview(sorted, '동일 위치 공고');
   }
 
-  openCandidates() {
-    this.sheet.openReview(this.finder.candidates(), '우리 아이 후보');
+  /** 우리 아이 후보나 보류 공고를 다시 연다. 지도에서 빠진 공고가 있으면 그 상태부터 알린다 */
+  openMarked(verdict) {
+    const hasVanished = this.finder.vanished(verdict).length > 0;
+    if (hasVanished) this.sheet.openVanished(verdict);
+    else this.reviewMarked(verdict);
   }
 
-  openVanishedCandidates() {
-    this.sheet.openVanishedCandidates();
-  }
-
-  openHeld() {
-    this.sheet.openReview(this.finder.held(), '보류 목록');
+  /** 우리 아이 후보나 보류 공고 중 보호 중인 공고를 확인한다 */
+  reviewMarked(verdict) {
+    const { reviewTitle } = MARKED_TEXT[verdict];
+    this.sheet.openReview(this.finder.answeredWith(verdict), reviewTitle);
   }
 
   openRejected() {
@@ -271,12 +270,13 @@ export class App {
     );
   }
 
-  /** 자료에서 사라진 후보를 목록에서 지운다 */
-  removeCandidate(candidate) {
+  /** 지도에서 빠진 공고를 우리 아이 후보나 보류 목록에서 지운다 */
+  removeMarked(notice) {
     const previous = this.state;
-    this.#store.update(recordVerdict(previous, candidate, undefined));
+    const { removedMessage } = MARKED_TEXT[this.finder.verdictOf(notice)];
+    this.#store.update(recordVerdict(previous, notice, undefined));
     this.sheet.refresh();
-    this.#toastWithUndo('우리 아이 후보에서 지웠어요', () => {
+    this.#toastWithUndo(removedMessage, () => {
       this.#store.update(previous);
       this.sheet.refresh();
     });
@@ -366,6 +366,7 @@ export class App {
 
   #connectWindow() {
     this.#addressBar.watch();
+    window.addEventListener('storage', () => this.#syncAnswers());
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) this.#onReturn();
     });
@@ -484,8 +485,17 @@ export class App {
     this.#fitMap();
   }
 
-  /** 다른 앱에 있다가 돌아왔을 때 날짜가 바뀌었거나 새 빌드가 나왔는지 확인한다 */
+  /** 다른 탭에서 한 응답을 반영한다. 되돌리기는 그 전의 상태를 통째로 되돌리므로 알림도 닫는다 */
+  #syncAnswers() {
+    if (!this.#store.syncAnswers()) return;
+    this.#toast.hide();
+    this.sheet.refresh();
+  }
+
+  /** 다른 앱이나 탭에 있다가 돌아왔을 때 응답과 날짜가 바뀌었거나 새 빌드가 나왔는지 확인한다 */
   async #onReturn() {
+    // 가려진 탭은 멈춰 있어 storage 이벤트를 아직 받지 못했을 수 있다
+    this.#syncAnswers();
     if (this.#renderedDay !== today()) {
       this.#renderedDay = today();
       this.#refresh();

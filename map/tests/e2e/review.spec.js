@@ -176,6 +176,29 @@ test('같아요로 응답하면 전화할 때 필요한 정보를 안내한다',
   ).toBeVisible();
 });
 
+test('마지막 후보에서는 다음 공고 대신 보류를 보여 준다', async ({
+  map,
+  page,
+}) => {
+  const footer = page.locator('.sheet-footer');
+  const nextButton = footer.getByRole('button', { name: '다음 공고' });
+  const showNext = async () => {
+    await map.waitForDoubleTapGuard();
+    await nextButton.click();
+  };
+  await map.startReview();
+  await map.answer('우리 아이 같아요');
+  await showNext();
+  await map.answer('우리 아이 같아요');
+  await map.closeSheet();
+
+  await page.getByRole('button', { name: '우리 아이 후보 2마리' }).click();
+  await showNext();
+  await expect(map.sheetTitle).toContainText('우리 아이 후보 2 / 2');
+  await expect(footer.getByRole('button', { name: '보류' })).toBeVisible();
+  await expect(nextButton).toBeHidden();
+});
+
 test('모든 공고에 응답하면 확인 완료와 대응 방법을 보여 준다', async ({
   map,
 }) => {

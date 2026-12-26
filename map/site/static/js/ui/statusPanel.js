@@ -1,5 +1,5 @@
 import { formatNumber } from '../domain/korean.js';
-import { VERDICT } from '../domain/verdict.js';
+import { isMarked } from '../domain/verdict.js';
 import { element, setChildren } from './dom.js';
 import { drawOnChange } from './drawOnChange.js';
 import { describeNearby, describeOverview } from './panel/headline.js';
@@ -9,11 +9,6 @@ import { PanelFold } from './panel/panelFold.js';
 import { ReplayControls } from './panel/replayControls.js';
 import { leadText, summarizeNearby } from './panel/statusText.js';
 import { REPLAY_MODE } from './replayMode.js';
-
-/** 우리 아이 후보와 보류로 표시한 공고 수 */
-const countMarked = (verdicts) =>
-  Object.values(verdicts).filter((verdict) => verdict !== VERDICT.REJECTED)
-    .length;
 
 /**
  * 화면 아래 현황판.
@@ -89,7 +84,7 @@ export class StatusPanel {
   /** 접어 둔 현황판도 실종 위치가 바뀌거나 후보와 보류가 늘면 펼친다. 접혀 있으면 어디에 저장됐는지 알 수 없다 */
   #unfoldForNews() {
     const { place, verdicts } = this.#app.state;
-    const markCount = countMarked(verdicts);
+    const markCount = Object.values(verdicts).filter(isMarked).length;
     const isNewPlace = place !== this.#renderedPlace;
     const isNewlyMarked = markCount > this.#renderedMarkCount;
     if (isNewPlace || isNewlyMarked) this.#fold.unfold();

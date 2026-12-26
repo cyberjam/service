@@ -198,15 +198,15 @@
   text-decoration: none;
 }
 
-/* 지도에서 빠진 우리 아이 후보: 전화보다 덜 급한 동작 */
-.candidate-links {
+/* 지도에서 빠진 공고: 전화보다 덜 급한 동작 */
+.notice-links {
   display: grid;
   grid-template-columns: auto auto;
   gap: 8px;
 }
 
-.candidate-links a,
-.candidate-links button {
+.notice-links a,
+.notice-links button {
   min-height: var(--touch-target);
   border-radius: var(--radius-control);
   background: var(--color-surface);

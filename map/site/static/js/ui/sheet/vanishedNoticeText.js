@@ -1,4 +1,4 @@
-/** 지도에서 빠진 우리 아이 후보의 현재 상태 문구 */
+/** 지도에서 빠진 우리 아이 후보와 보류 공고의 현재 상태 문구 */
 import { daysBetween, formatMonthDay } from '../../domain/dates.js';
 
 /** 보호가 끝난 공고의 처리 결과 */
@@ -26,18 +26,18 @@ const describeMissing = ({ foundDay, shelter }, { firstDay, lastDay }) => {
 };
 
 /**
- * @param {{ id: string } & Partial<CandidateDetails>} candidate
+ * @param {{ id: string } & Partial<CandidateDetails>} savedNotice  응답과 함께 저장해 둔 공고 정보
  * @param {{ closedNotice: ClosedNotice|undefined, isLoadFailed: boolean, meta: object }} lookup
  */
 export const describeStatus = (
-  candidate,
+  savedNotice,
   { closedNotice, isLoadFailed, meta },
 ) => {
   if (closedNotice) return OUTCOME_TEXT[closedNotice.outcome];
-  if (isLoadFailed && candidate.shelter) {
+  if (isLoadFailed && savedNotice.shelter) {
     return '현재 상태를 불러오지 못했어요. 보호소에 확인하세요.';
   }
-  return describeMissing(candidate, meta);
+  return describeMissing(savedNotice, meta);
 };
 
 /** '12월 18일 발견 · 서울-마포-2026-00123' */

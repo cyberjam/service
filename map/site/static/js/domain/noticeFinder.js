@@ -136,23 +136,25 @@ export class NoticeFinder {
     );
   }
 
-  /** '보류'로 표시한 공고. 조건을 바꿔도 찾을 수 있게 검색 범위와 무관하게 전부 */
-  held() {
-    return this.#answeredWith(VERDICT.HELD);
+  /** 그 응답을 한 공고 수. 자료에서 사라진 공고도 센다 */
+  countAnswered(verdict) {
+    return idsAnswered(this.#state.verdicts, verdict).length;
   }
 
-  /** '우리 아이 같아요'로 표시한 공고. 검색 범위와 무관하게 전부 */
-  candidates() {
-    return this.#answeredWith(VERDICT.CANDIDATE);
+  /** 그 응답을 한 보호 중인 공고. 조건을 바꿔도 찾을 수 있게 검색 범위와 무관하게 전부 */
+  answeredWith(verdict) {
+    return this.#catalog.notices.filter(
+      (notice) => this.verdictOf(notice) === verdict,
+    );
   }
 
   /**
-   * '우리 아이 같아요'로 표시한 뒤 자료에서 사라진 공고
+   * 그 응답을 한 뒤 자료에서 사라진 공고
    * @returns {({ id: string } & Partial<CandidateDetails>)[]}  id 만 저장하던 때의 기록에는 id 만 있다
    */
-  vanishedCandidates() {
+  vanished(verdict) {
     const { verdicts, candidateDetails } = this.#state;
-    return idsAnswered(verdicts, VERDICT.CANDIDATE)
+    return idsAnswered(verdicts, verdict)
       .filter((id) => !this.#catalog.has(id))
       .map((id) => ({ id, ...candidateDetails[id] }));
   }
@@ -163,16 +165,6 @@ export class NoticeFinder {
       .reverse()
       .map((id) => this.#catalog.find(id))
       .filter(Boolean);
-  }
-
-  /** 상세 위치를 몰라 범위 밖인데도 넉넉히 포함한 공고 수 */
-  countVague(notices) {
-    return notices.filter(
-      (notice) =>
-        notice.hasVagueLocation &&
-        this.distanceKm(notice) > this.#state.radiusKm &&
-        !this.#isInSearchedDistrict(notice),
-    ).length;
   }
 
   similarityOf(notice) {
@@ -198,10 +190,20 @@ export class NoticeFinder {
     return this.unanswered().filter((notice) => this.isNew(notice));
   }
 
-  #answeredWith(verdict) {
-    return this.#catalog.notices.filter(
-      (notice) => this.verdictOf(notice) === verdict,
-    );
+  /**
+   * '공고 확인하기'로 unanswered() 를 열 때의 순번. 신규 공고나 보던 공고부터 본다.
+   * @returns {{ newCount: number, startIndex: number, firstRecordedIndex: number }}
+   *   firstRecordedIndex 는 '마지막으로 본 공고'로 기록하기 시작할 순번
+   */
+  reviewStart() {
+    const newCount = this.newOnes().length;
+    const resumeIndex = this.resumeIndex();
+    if (newCount === 0) {
+      return { newCount, startIndex: resumeIndex, firstRecordedIndex: 0 };
+    }
+    // 신규 공고부터 볼 때는 보던 공고까지 와야 기록한다. 신규만 보고 닫아도 보던 순번이 남는다
+    const firstRecordedIndex = Math.max(newCount, resumeIndex);
+    return { newCount, startIndex: 0, firstRecordedIndex };
   }
 
   #isRejected(notice) {

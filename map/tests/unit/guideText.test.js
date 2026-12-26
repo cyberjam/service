@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { FIRST_REFRESH_TEXT } from '../../site/static/js/domain/refreshSchedule.js';
 import { STAGE } from '../../site/static/js/ui/sheet/guideSituation.js';
 import {
   guideLead,
@@ -17,7 +18,7 @@ const headlineOf = (changes) => {
 test('단계에 따라 제목과 첫 문장이 달라진다', () => {
   assert.deepEqual(headlineOf({ stage: STAGE.NOT_COLLECTED }), [
     '실종일 공고는 아직 없어요',
-    '당일 공고는 오전 7~9시부터 반영돼요. (12월 25일 09:17 기준)',
+    `당일 공고는 ${FIRST_REFRESH_TEXT}부터 반영돼요. (12월 25일 09:17 기준)`,
   ]);
   const delayed = { stage: STAGE.NOT_COLLECTED, isStale: true };
   assert.equal(
@@ -35,7 +36,15 @@ test('단계에 따라 제목과 첫 문장이 달라진다', () => {
     '확인 완료',
     '연남동 반경 10km 내 강아지 3마리를 모두 확인했어요.',
   ]);
-  assert.deepEqual(headlineOf({ stage: STAGE.NO_RESULTS, animal: '동물' }), [
+});
+
+test('검색 결과가 없으면 언제 발견된 동물까지 찾았는지 알린다', () => {
+  const stage = STAGE.NO_RESULTS;
+  assert.deepEqual(headlineOf({ stage }), [
+    '검색 결과 없음',
+    '연남동 반경 10km 내에 12월 17일 이후 발견되어 보호 중인 강아지가 없어요. (12월 25일 09:17 기준)',
+  ]);
+  assert.deepEqual(headlineOf({ stage, animal: '동물', hasLostDay: false }), [
     '검색 결과 없음',
     '연남동 반경 10km 내 보호 중인 동물이 없어요. (12월 25일 09:17 기준)',
   ]);

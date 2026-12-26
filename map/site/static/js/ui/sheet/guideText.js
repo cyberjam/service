@@ -17,9 +17,14 @@ const describeReviewed = (situation) => {
   );
 };
 
-const describeNoResults = ({ area, animal, collectedText }) => {
+/** 실종일을 지정했으면 검색한 기간을 적는다. 그 전에 발견된 동물은 보호 중일 수 있다 */
+const describeNoResults = (situation) => {
+  const { area, animal, hasLostDay, searchStartText } = situation;
+  const range = hasLostDay
+    ? `${area} 내에 ${searchStartText} 이후 발견되어`
+    : `${area} 내`;
   const subject = withParticle(animal, '이', '가');
-  return `${area} 내 보호 중인 ${subject} 없어요. (${collectedText} 기준)`;
+  return `${range} 보호 중인 ${subject} 없어요. (${situation.collectedText} 기준)`;
 };
 
 const describeNotCollected = ({ isStale, collectedText }) =>

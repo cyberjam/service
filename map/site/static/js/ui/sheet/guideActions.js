@@ -1,6 +1,7 @@
 /** 대응 방법 화면에서 제안할 동작을 고르고 우선순위를 정한다 */
 import { OFFICIAL_LINKS } from '../../config.js';
 import { formatNumber } from '../../domain/korean.js';
+import { VERDICT } from '../../domain/verdict.js';
 import { STAGE } from './guideSituation.js';
 import { joinText } from './guideText.js';
 
@@ -48,7 +49,7 @@ const listPriorityActions = (situation) => {
   return [
     situation.candidateCount > 0 && {
       label: '연락처 보기',
-      onSelect: (app) => app.openCandidates(),
+      onSelect: (app) => app.openMarked(VERDICT.CANDIDATE),
     },
     situation.unansweredCount > 0 && {
       label: '공고 확인하기',
@@ -76,7 +77,7 @@ export const listActions = (situation) => {
     ...others,
     heldCount > 0 && {
       label: `보류한 ${heldCount}마리 다시 보기`,
-      onSelect: (app) => app.openHeld(),
+      onSelect: (app) => app.openMarked(VERDICT.HELD),
     },
   ].filter(Boolean);
 };

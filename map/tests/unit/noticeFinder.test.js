@@ -46,9 +46,10 @@ test('반경은 거리로 판단하되 위치가 불명확한 공고는 오차�
     place: YEONNAM,
     radiusKm: 5,
   });
-  const nearby = finder.nearby();
-  assert.deepEqual(new Set(idsOf(nearby)), new Set([near.id, vague.id]));
-  assert.equal(finder.countVague(nearby), 1);
+  assert.deepEqual(
+    new Set(idsOf(finder.nearby())),
+    new Set([near.id, vague.id]),
+  );
 });
 
 test('시·군·구로 검색하면 거리와 무관하게 해당 시·군·구를 포함한다', () => {
@@ -95,8 +96,7 @@ test('응답한 공고는 확인 목록에서 빠지고 종류별로 다시 볼 
     },
   });
   assert.deepEqual(idsOf(finder.unanswered()), [open.id]);
-  assert.deepEqual(idsOf(finder.held()), [held.id]);
-  assert.deepEqual(idsOf(finder.candidates()), [candidate.id]);
+  assert.deepEqual(idsOf(finder.answeredWith(VERDICT.HELD)), [held.id]);
   assert.equal(finder.answeredNearby().length, 3);
   assert.equal(finder.nearby().length, 3);
   assert.deepEqual(idsOf(finder.rejected()), [rejected.id]);
@@ -117,7 +117,7 @@ test('제외한 공고는 최근에 제외한 것부터 보여 준다', () => {
   assert.deepEqual(idsOf(finder.rejected()), [second.id, first.id, third.id]);
 });
 
-test('자료에서 사라진 후보는 저장해 둔 정보로 알려 준다', () => {
+test('자료에서 사라진 공고는 응답별로 세고, 저장해 둔 정보로 알려 준다', () => {
   const candidate = createRecord();
   const details = { noticeNo: '예시-1', breedLabel: '믹스견' };
   const finder = createFinder([candidate], {
@@ -129,11 +129,15 @@ test('자료에서 사라진 후보는 저장해 둔 정보로 알려 준다', (
     },
     candidateDetails: { 1: details },
   });
-  assert.deepEqual(finder.vanishedCandidates(), [
+  assert.deepEqual(finder.vanished(VERDICT.CANDIDATE), [
     { id: '1', ...details },
     { id: '2' },
   ]);
-  assert.deepEqual(idsOf(finder.candidates()), [candidate.id]);
+  assert.deepEqual(finder.vanished(VERDICT.HELD), [{ id: '3' }]);
+  assert.deepEqual(idsOf(finder.answeredWith(VERDICT.CANDIDATE)), [
+    candidate.id,
+  ]);
+  assert.equal(finder.countAnswered(VERDICT.CANDIDATE), 3);
 });
 
 /** 연남동에서 1, 2, 3, 4km 떨어진 공고 네 건을 거리순으로 보다가 다시 여는 상황 */
@@ -177,6 +181,30 @@ test('신규 공고가 앞에 끼어들어도 보던 공고를 찾는다', () =>
   const knownNoticeIds = [first.id, second.id, third.id];
   assert.equal(resumeFrom(second, { knownNoticeIds }), 2);
   assert.equal(resumeFrom(last, { knownNoticeIds }), 0);
+});
+
+test('신규 공고부터 열면 보던 공고까지 봐야 순번을 새로 기록한다', () => {
+  const { records, createFinderAt } = createResume();
+  const [, fresh, lastSeen] = records;
+  const knownNoticeIds = idsOf(records).filter((id) => id !== fresh.id);
+  const { searchKey } = createFinderAt();
+  const lastViewed = { noticeId: lastSeen.id, searchKey };
+  const startWith = (state) => createFinderAt(state).reviewStart();
+  assert.deepEqual(startWith({ knownNoticeIds, lastViewed }), {
+    newCount: 1,
+    startIndex: 0,
+    firstRecordedIndex: 2,
+  });
+  assert.deepEqual(startWith({ knownNoticeIds }), {
+    newCount: 1,
+    startIndex: 0,
+    firstRecordedIndex: 1,
+  });
+  assert.deepEqual(startWith({ lastViewed }), {
+    newCount: 0,
+    startIndex: 2,
+    firstRecordedIndex: 0,
+  });
 });
 
 test('실종 조건이 바뀌면 처음부터 본다', () => {

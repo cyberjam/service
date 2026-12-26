@@ -278,13 +278,13 @@ test('직접 선택한 반경은 실종 위치를 바꾸기 전까지 지명의 
 test('응답을 기록하고 지운다', () => {
   const notice = { id: '1' };
   const recorded = createState(
-    recordVerdict(createState(), notice, VERDICT.HELD),
+    recordVerdict(createState(), notice, VERDICT.REJECTED),
   );
-  assert.deepEqual(recorded.verdicts, { 1: 'held' });
+  assert.deepEqual(recorded.verdicts, { 1: 'rejected' });
   assert.deepEqual(recordVerdict(recorded, notice, undefined).verdicts, {});
 });
 
-/** 후보로 표시할 때 함께 저장하는 정보 */
+/** 우리 아이 후보나 보류로 표시할 때 함께 저장하는 정보 */
 const detailsOf = ({ id }) => ({
   [id]: {
     noticeNo: `예시-${Number(id.slice(-6))}`,
@@ -294,27 +294,41 @@ const detailsOf = ({ id }) => ({
   },
 });
 
-test('우리 아이 후보로 표시하면 연락에 필요한 정보를 함께 저장한다', () => {
+test('우리 아이 후보나 보류로 표시하면 연락에 필요한 정보를 함께 저장한다', () => {
   const [notice] = createCatalog([createRecord()]).notices;
   const answer = (state, verdict) => ({
     ...state,
     ...recordVerdict(state, notice, verdict),
   });
-  const candidate = answer(createState(), VERDICT.CANDIDATE);
-  assert.deepEqual(candidate.candidateDetails, detailsOf(notice));
-  const rejected = answer(candidate, VERDICT.REJECTED);
-  assert.deepEqual(rejected.candidateDetails, {});
+  [VERDICT.CANDIDATE, VERDICT.HELD].forEach((verdict) => {
+    const marked = answer(createState(), verdict);
+    assert.deepEqual(marked.candidateDetails, detailsOf(notice));
+    const rejected = answer(marked, VERDICT.REJECTED);
+    assert.deepEqual(rejected.candidateDetails, {});
+  });
 });
 
-test('id 만 저장하던 때의 후보는 다시 방문할 때 정보를 채운다', () => {
-  const record = createRecord();
+test('id 만 저장하던 때의 후보와 보류는 다시 방문할 때 정보를 채운다', () => {
+  const [candidate, held, rejected] = Array.from({ length: 3 }, () =>
+    createRecord(),
+  );
   const vanished = { 1: { noticeNo: '예시-1' } };
   const state = createState({
-    verdicts: { [record.id]: VERDICT.CANDIDATE, 1: VERDICT.CANDIDATE },
+    verdicts: {
+      [candidate.id]: VERDICT.CANDIDATE,
+      [held.id]: VERDICT.HELD,
+      [rejected.id]: VERDICT.REJECTED,
+      1: VERDICT.CANDIDATE,
+      2: VERDICT.HELD,
+    },
     candidateDetails: vanished,
   });
-  const { candidateDetails } = resumeVisit(createCatalog([record]), state);
-  assert.deepEqual(candidateDetails, { ...vanished, ...detailsOf(record) });
+  const catalog = createCatalog([candidate, held, rejected]);
+  assert.deepEqual(resumeVisit(catalog, state).candidateDetails, {
+    ...vanished,
+    ...detailsOf(candidate),
+    ...detailsOf(held),
+  });
 });
 
 test('링크의 후보는 응답하지 않은 보호 중인 공고만 더한다', () => {

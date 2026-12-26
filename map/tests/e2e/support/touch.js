@@ -27,6 +27,18 @@ const sendTouch = (session, type, { points, timeMs = Date.now() }) =>
     timestamp: timeMs / 1000,
   });
 
+/** 손가락이 움직이는 동안의 위치와 이벤트의 시각 */
+const listMoves = ({ from, to, durationMs }, startMs) => {
+  const stepCount = Math.max(MIN_STEPS, Math.round(durationMs / STEP_MS));
+  return Array.from({ length: stepCount }, (_, index) => {
+    const ratio = (index + 1) / stepCount;
+    return {
+      points: from.map((point, finger) => between(point, to[finger], ratio)),
+      timeMs: startMs + durationMs * ratio,
+    };
+  });
+};
+
 /**
  * 손가락을 from 에서 to 로 옮긴다. 두 손가락이면 차례로 닿는다.
  * 테스트하는 컴퓨터가 느려도 같은 속도로 움직인 것이 되게 이벤트의 시각을 정해서 보낸다.
@@ -35,33 +47,27 @@ const sendTouch = (session, type, { points, timeMs = Date.now() }) =>
  * @param {[number, number][]} options.to
  * @param {number} options.durationMs
  * @param {() => Promise<void>} [options.onTouched]  손가락이 닿은 뒤, 움직이기 전에 할 일
+ * @param {(touch: (points: [number, number][]) => Promise<void>) => Promise<void>} [options.onMoved]
+ *   움직인 뒤, 떼기 전에 할 일. touch 로 다른 손가락을 더 댈 수 있다
  */
-export const moveFingers = async (
-  page,
-  { from, to, durationMs, onTouched },
-) => {
+export const moveFingers = async (page, { onTouched, onMoved, ...path }) => {
+  const { from, durationMs } = path;
   const session = await page.context().newCDPSession(page);
   const startMs = Date.now();
-  const touchStart = (points) =>
-    sendTouch(session, 'touchStart', { points, timeMs: startMs });
-  await touchStart(from.slice(0, 1));
-  if (from.length > 1) await touchStart(from);
+  const endMs = startMs + durationMs;
+  const touch = (points, timeMs = endMs) =>
+    sendTouch(session, 'touchStart', { points, timeMs });
+  await touch(from.slice(0, 1), startMs);
+  if (from.length > 1) await touch(from, startMs);
   await onTouched?.();
-  const stepCount = Math.max(MIN_STEPS, Math.round(durationMs / STEP_MS));
-  const moves = Array.from({ length: stepCount }, (_, index) => {
-    const ratio = (index + 1) / stepCount;
-    return {
-      points: from.map((point, finger) => between(point, to[finger], ratio)),
-      timeMs: startMs + durationMs * ratio,
-    };
-  });
+  const moves = listMoves(path, startMs);
   await moves.reduce(async (previous, move) => {
     await previous;
-    await page.waitForTimeout(durationMs / stepCount);
+    await page.waitForTimeout(durationMs / moves.length);
     await sendTouch(session, 'touchMove', move);
   }, Promise.resolve());
-  const timeMs = startMs + durationMs;
-  await sendTouch(session, 'touchEnd', { points: [], timeMs });
+  await onMoved?.(touch);
+  await sendTouch(session, 'touchEnd', { points: [], timeMs: endMs });
 };
 
 /** 가로로 나란히 댄 두 손가락의 간격(px)을 gaps 의 첫 값에서 끝 값으로 바꾼다 */

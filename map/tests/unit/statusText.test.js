@@ -3,14 +3,17 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 
 import { DataCoverage } from '../../site/static/js/domain/dataCoverage.js';
 import { NoticeFinder } from '../../site/static/js/domain/noticeFinder.js';
+import { FIRST_REFRESH_TEXT } from '../../site/static/js/domain/refreshSchedule.js';
 import { VERDICT } from '../../site/static/js/domain/verdict.js';
 import {
+  candidateLabel,
+  heldLabel,
   leadText,
   missingConditionText,
   nearbyStatus,
   nextActions,
+  shortHeldLabel,
   summarizeNearby,
-  vanishedText,
 } from '../../site/static/js/ui/panel/statusText.js';
 import {
   createCatalog,
@@ -86,7 +89,7 @@ test('갱신이 지연되면 언제 데이터인지 날짜까지 적는다', () 
 test('마지막 수집 이후에 실종됐으면 공고가 언제 반영되는지 알린다', () => {
   assert.equal(
     statusOf({ lostDay: TODAY, meta: LAST_NIGHT, urgentCount: 2 }),
-    '당일 공고는 오전 7~9시부터 반영돼요',
+    `당일 공고는 ${FIRST_REFRESH_TEXT}부터 반영돼요`,
   );
   assert.equal(
     statusOf({ lostDay: TODAY, meta: DELAYED }),
@@ -108,7 +111,7 @@ test('확인할 공고가 없으면 이유를 먼저 알린다', () => {
   );
   assert.equal(
     emptyStatus({ lostDay: '20261220' }),
-    '보호 중인 동물 없음 · 09:17 기준',
+    '12월 19일 이후 발견된 동물 없음 · 09:17 기준',
   );
   assert.equal(emptyStatus(), '11월 25일 이후 발견된 동물 없음 · 09:17 기준');
 });
@@ -225,14 +228,24 @@ test('실종 직후에도 신규 공고와 보던 공고가 있으면 버튼에 
   assert.equal(secondLabel({ resumeIndex: 9 }), '이어서 확인 (10 / 12)');
 });
 
-test('지도에서 빠진 우리 아이 후보가 있으면 후보 버튼에 함께 알린다', () => {
-  assert.equal(
-    vanishedText({ totalCount: 3, vanishedCount: 1 }),
-    '1마리 상태 확인 필요',
+test('지도에서 빠진 공고가 있으면 후보와 보류 버튼에 함께 알린다', () => {
+  const noVanished = { totalCount: 3, vanishedCount: 0 };
+  const oneVanished = { totalCount: 3, vanishedCount: 1 };
+  const allVanished = { totalCount: 3, vanishedCount: 3 };
+  assert.deepEqual(
+    [noVanished, oneVanished, allVanished].map(candidateLabel),
+    ['', '1마리 상태 확인 필요', '상태 확인 필요'].map((note) => ({
+      text: '우리 아이 후보 3마리',
+      note,
+    })),
   );
-  assert.equal(
-    vanishedText({ totalCount: 2, vanishedCount: 2 }),
-    '상태 확인 필요',
+  assert.deepEqual(heldLabel(oneVanished), {
+    text: '보류한 3마리 다시 보기',
+    note: '1마리 상태 확인 필요',
+  });
+  assert.deepEqual(
+    [noVanished, oneVanished].map(shortHeldLabel),
+    ['', '상태 확인'].map((note) => ({ text: '보류 3마리', note })),
   );
 });
 

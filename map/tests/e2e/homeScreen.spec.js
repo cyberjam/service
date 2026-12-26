@@ -17,14 +17,21 @@ test('안드로이드에는 앱 이름과 아이콘을 담은 매니페스트를
 }) => {
   await expect(map.title).toBeVisible();
   expect(await countManifestLinks(page)).toBe(1);
-  const statuses = await page.evaluate(async () => {
+  const app = await page.evaluate(async () => {
     const { href } = document.querySelector('link[rel="manifest"]');
-    const { icons } = await (await fetch(href)).json();
-    return Promise.all(
-      icons.map(async ({ src }) => (await fetch(new URL(src, href))).status),
-    );
+    const manifest = await (await fetch(href)).json();
+    const icons = manifest.icons.map(({ src }) => fetch(new URL(src, href)));
+    return {
+      name: manifest.name,
+      shortName: manifest.short_name,
+      iconStatuses: (await Promise.all(icons)).map(({ status }) => status),
+    };
   });
-  expect(statuses).toEqual([200, 200, 200]);
+  expect(app).toEqual({
+    name: '구해줘 댕냥쓰',
+    shortName: '구해줘 댕냥쓰',
+    iconStatuses: [200, 200, 200],
+  });
 });
 
 test('iOS 에서는 실종 조건이 담긴 주소로 추가되도록 매니페스트를 뺀다', async ({

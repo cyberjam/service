@@ -4,9 +4,12 @@ import { addDays } from './dates.js';
 /** 발견일을 하루 빠르게 적는 보호소가 있어 실종 전날 발견분까지 포함한다 */
 const FOUND_DAY_TOLERANCE = 1;
 
-/** 검색에 포함하는 가장 이른 발견일 */
-export const earliestFoundDay = (lostDay) =>
-  addDays(lostDay, -FOUND_DAY_TOLERANCE);
+/** 검색에 포함하는 가장 이른 발견일. 수집 범위의 첫날(firstDay)보다 이를 수 없다 */
+export const findSearchStart = (lostDay, firstDay) => {
+  if (!lostDay) return firstDay;
+  const earliestDay = addDays(lostDay, -FOUND_DAY_TOLERANCE);
+  return earliestDay > firstDay ? earliestDay : firstDay;
+};
 
 /** 실종된 뒤에 발견한 것으로 볼 수 있는지 */
 export const countsAsAfterLoss = (daysAfterLoss) =>

@@ -24,48 +24,70 @@ const adopt = async (page, noticeNo) => {
   }));
 };
 
-test('우리 아이 후보의 보호가 끝나면 결과와 보호소 연락처를 알려 준다', async ({
-  map,
-  page,
-}) => {
-  await map.searchPlace(CROWDED_TOWN);
-  await map.startReview();
-  const noticeNo = await map.sheet.getByText(/^예시-/).innerText();
-  await map.answer('우리 아이 같아요');
-  await adopt(page, noticeNo);
-  await map.reload();
+/** 다시 찾아볼 공고로 표시하는 응답과, 그 공고를 다시 여는 버튼 */
+const MARKS = [
+  {
+    answer: '우리 아이 같아요',
+    verdict: 'candidate',
+    buttonName: '우리 아이 후보 1마리',
+    removedMessage: '우리 아이 후보에서 지웠어요',
+  },
+  {
+    answer: '보류',
+    verdict: 'held',
+    buttonName: '보류한 1마리 다시 보기',
+    removedMessage: '보류 목록에서 지웠어요',
+  },
+];
 
-  await expect(candidateButton(page)).toContainText('상태 확인 필요');
-  await candidateButton(page).click();
-  await expect(map.sheet).toContainText(noticeNo);
-  await expect(map.sheet).toContainText('입양됐어요');
-  await expect(
-    map.sheet.getByRole('link', { name: /에 전화 걸기$/ }),
-  ).toHaveAttribute('href', 'tel:00000000000');
+MARKS.forEach(({ answer, buttonName, removedMessage }) => {
+  test(`'${answer}'로 표시한 공고의 보호가 끝나면 결과와 연락처를 알려 준다`, async ({
+    map,
+    page,
+  }) => {
+    const markedButton = page.getByRole('button', { name: buttonName });
+    await map.searchPlace(CROWDED_TOWN);
+    await map.startReview();
+    const noticeNo = await map.sheet.getByText(/^예시-/).innerText();
+    await map.answer(answer);
+    await adopt(page, noticeNo);
+    await map.reload();
 
-  await map.sheet.getByRole('button', { name: '목록에서 지우기' }).click();
-  await expect(map.sheet).toBeHidden();
-  await expect(candidateButton(page)).toBeHidden();
-  await undoButton(map).click();
-  await expect(candidateButton(page)).toBeVisible();
+    await expect(markedButton).toContainText('상태 확인 필요');
+    await markedButton.click();
+    await expect(map.sheet).toContainText(noticeNo);
+    await expect(map.sheet).toContainText('입양됐어요');
+    const callLink = map.sheet.getByRole('link', { name: /에 전화 걸기$/ });
+    await expect(callLink).toHaveAttribute('href', 'tel:00000000000');
+
+    await map.sheet.getByRole('button', { name: '목록에서 지우기' }).click();
+    await expect(map.sheet).toBeHidden();
+    await expect(markedButton).toBeHidden();
+    await expect(map.toast).toContainText(removedMessage);
+    await undoButton(map).click();
+    await expect(markedButton).toBeVisible();
+  });
 });
 
-test('공고 정보 없이 저장된 예전 후보는 공식 사이트로 안내한다', async ({
-  page,
-}) => {
-  const noticeId = '111111111111111';
-  await page.addInitScript((id) => {
-    const saved = { verdicts: { [id]: 'candidate' } };
-    localStorage.setItem('danyang-map-v1', JSON.stringify(saved));
-  }, noticeId);
-  const map = new MapPage(page);
-  await map.open();
+MARKS.forEach(({ answer, verdict, buttonName }) => {
+  test(`공고 정보 없이 저장된 예전 '${answer}' 응답은 공식 사이트로 안내한다`, async ({
+    page,
+  }) => {
+    const noticeId = '111111111111111';
+    const saved = JSON.stringify({ verdicts: { [noticeId]: verdict } });
+    await page.addInitScript(
+      (state) => localStorage.setItem('danyang-map-v1', state),
+      saved,
+    );
+    const map = new MapPage(page);
+    await map.open();
 
-  await candidateButton(page).click();
-  await expect(map.sheet).toContainText('저장된 연락처가 없어요');
-  await expect(
-    map.sheet.getByRole('link', { name: '공식 사이트에서 보기' }),
-  ).toHaveAttribute('href', new RegExp(`desertionNo=${noticeId}$`));
+    await page.getByRole('button', { name: buttonName }).click();
+    await expect(map.sheet).toContainText('저장된 연락처가 없어요');
+    await expect(
+      map.sheet.getByRole('link', { name: '공식 사이트에서 보기' }),
+    ).toHaveAttribute('href', new RegExp(`desertionNo=${noticeId}$`));
+  });
 });
 
 test('저장이 막힌 브라우저에서는 공고번호를 복사해 두라고 안내한다', async ({
@@ -84,6 +106,50 @@ test('저장이 막힌 브라우저에서는 공고번호를 복사해 두라고
   await expect(map.sheet).toContainText(
     '이 브라우저에서는 저장되지 않아요. 공고번호를 복사해 두세요',
   );
+});
+
+test('다른 탭에서 응답해도 보던 공고를 그대로 두고, 그 응답을 지우지 않는다', async ({
+  map,
+  context,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  await map.startReview();
+  const title = await map.sheetTitle.textContent();
+
+  const otherMap = new MapPage(await context.newPage());
+  await otherMap.open();
+  await otherMap.startReview();
+  await otherMap.answer('우리 아이 아니에요');
+  await otherMap.answer('보류');
+  await otherMap.answer('우리 아이 같아요');
+
+  await expect(
+    map.sheet.getByRole('button', { name: '제외 취소' }),
+  ).toBeVisible();
+  await expect(map.sheetTitle).toHaveText(title);
+  await nextNoticeButton(map).click();
+  await otherMap.reload();
+  await Promise.all(
+    ['제외 1마리', '보류 1마리', '우리 아이 후보 1마리'].map((name) =>
+      expect(otherMap.page.getByRole('button', { name })).toBeVisible(),
+    ),
+  );
+});
+
+test('가려진 탭으로 돌아오면 그사이 다른 탭에서 저장한 응답부터 반영한다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  // 저장한 탭에는 storage 이벤트가 오지 않는다. 멈춰 있어 이벤트를 받지 못한 탭과 같다
+  await page.evaluate(() => {
+    const key = 'danyang-map-v1';
+    const saved = JSON.parse(localStorage.getItem(key));
+    const verdicts = { 111111111111111: 'candidate' };
+    localStorage.setItem(key, JSON.stringify({ ...saved, verdicts }));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(candidateButton(page)).toBeVisible();
 });
 
 test('카드를 닫았다가 다시 열면 보던 공고부터 이어서 본다', async ({ map }) => {

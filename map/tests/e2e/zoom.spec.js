@@ -1,3 +1,4 @@
+import { holdResponse } from './support/holdResponse.js';
 import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
 import { centerOf, moveFingers, spread } from './support/touch.js';
@@ -251,14 +252,7 @@ test('핀을 누르고 끄는 도중에 사진이 도착해도 지도가 계속 
   map,
   page,
 }) => {
-  let showPhotos;
-  const photosArrive = new Promise((resolve) => {
-    showPhotos = resolve;
-  });
-  await page.route('**/face/*.webp', async (route) => {
-    await photosArrive;
-    await route.continue();
-  });
+  const releasePhotos = await holdResponse(page, '**/face/*.webp');
   await map.reload();
   await map.searchPlace(CROWDED_TOWN);
   const marker = page.locator('.lost-marker');
@@ -270,7 +264,7 @@ test('핀을 누르고 끄는 도중에 사진이 도착해도 지도가 계속 
     from: [[x, y]],
     to: [[x, y - 100]],
     durationMs: SLOW_PINCH_MS,
-    onTouched: showPhotos,
+    onTouched: releasePhotos,
   });
   expect(markerY - (await centerOf(marker))[1]).toBeGreaterThan(60);
 });
@@ -345,8 +339,7 @@ test('버튼으로 확대하면 두 손가락 확대를 한 번만 알려 준다
   const zoomIn = zoomButton(page, '지도 확대');
   await zoomIn.click();
   await expect(map.toast).toHaveText('두 손가락으로도 확대·축소돼요');
-
-  await map.reload();
+  await map.dismissToast();
   await zoomIn.click();
   expect(await map.toast.isVisible()).toBe(false);
 

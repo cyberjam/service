@@ -87,8 +87,8 @@
   text-align: left;
 }
 
-/* 지도에서 빠진 후보 안내. 줄을 늘리지 않으려고 버튼 안에 적는다 */
-#candidates-button small {
+/* 지도에서 빠진 공고 안내. 줄을 늘리지 않으려고 버튼 안에 적는다 */
+#marked-notices small {
   display: block;
   color: var(--color-accent-text);
   font-size: var(--text-label);

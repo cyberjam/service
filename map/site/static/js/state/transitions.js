@@ -2,7 +2,7 @@ import { keepForSpecies, NO_APPEARANCE } from '../domain/appearance.js';
 import { pruneKnownIds } from '../domain/noticeHistory.js';
 import { isSamePosition } from '../domain/place.js';
 import { chooseRadius } from '../domain/searchRadius.js';
-import { idsAnswered, VERDICT } from '../domain/verdict.js';
+import { idsAnswered, isMarked, VERDICT } from '../domain/verdict.js';
 import {
   refreshCandidateDetails,
   toCandidateDetails,
@@ -116,7 +116,7 @@ export const recordVerdict = (state, notice, verdict) => {
   const { [id]: previousVerdict, ...verdicts } = state.verdicts;
   const { [id]: previousDetails, ...details } = state.candidateDetails;
   if (verdict) verdicts[id] = verdict;
-  if (verdict === VERDICT.CANDIDATE) details[id] = toCandidateDetails(notice);
+  if (isMarked(verdict)) details[id] = toCandidateDetails(notice);
   return { verdicts, candidateDetails: details };
 };
 

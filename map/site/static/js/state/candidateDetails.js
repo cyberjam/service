@@ -1,5 +1,8 @@
-/** 우리 아이 후보의 공고 정보. 공고가 목록에서 사라져도 보호소에 문의할 수 있게 응답과 함께 저장한다 */
-import { idsAnswered, VERDICT } from '../domain/verdict.js';
+/**
+ * 우리 아이 후보와 보류 공고의 정보. 공고가 목록에서 사라져도 보호소에 문의할 수 있게 응답과 함께 저장한다.
+ * 후보만 저장하던 때의 기록을 계속 쓰려고 candidateDetails 라는 이름을 유지한다.
+ */
+import { isMarked } from '../domain/verdict.js';
 
 /**
  * @typedef {object} CandidateDetails
@@ -24,12 +27,13 @@ export const toCandidateDetails = (notice) => {
   return { noticeNo, breedLabel, foundDay, shelter: { name, tel } };
 };
 
-/** 보호 중인 후보의 정보를 지금 자료로 다시 저장한다. id 만 저장하던 때의 기록도 이때 채워진다 */
+/** 보호 중인 공고의 정보를 지금 자료로 다시 저장한다. id 만 저장하던 때의 기록도 이때 채워진다 */
 export const refreshCandidateDetails = (
   catalog,
   { verdicts, candidateDetails },
 ) => {
-  const notices = idsAnswered(verdicts, VERDICT.CANDIDATE)
+  const notices = Object.keys(verdicts)
+    .filter((id) => isMarked(verdicts[id]))
     .map((id) => catalog.find(id))
     .filter(Boolean);
   const refreshed = notices.map((notice) => [

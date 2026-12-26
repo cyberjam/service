@@ -1,5 +1,6 @@
 import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
+import { centerOf } from './support/touch.js';
 
 const FIRST_PHOTOS = '**/photo/*-1.webp';
 const SECOND_PHOTOS = '**/photo/*-2.webp';
@@ -43,6 +44,27 @@ test('사진이 없는 공고에서는 공식 공고를 열거나 보호소에 �
   await expect(
     message.getByRole('link', { name: /전화 걸기$/ }),
   ).toHaveAttribute('href', /^tel:[\d-]+$/);
+});
+
+test('사진 보기를 두 번 탭해도 그 자리에 나타난 사진은 커지지 않는다', async ({
+  map,
+  page,
+}) => {
+  await map.startReview();
+  const revealButton = map.sheet.getByRole('button', {
+    name: '사진 보기',
+    exact: true,
+  });
+  await findCardWith(map, revealButton);
+  await map.waitForDoubleTapGuard();
+  const [x, y] = await centerOf(revealButton);
+  await page.touchscreen.tap(x, y);
+  await expect(revealButton).toBeHidden();
+  await page.touchscreen.tap(x, y);
+  await map.waitForDoubleTapGuard();
+  await expect(
+    map.sheet.getByRole('button', { name: /사진 크게 보기$/ }),
+  ).toBeVisible();
 });
 
 test('스와이프하는 사이에 카드를 닫아도 오류가 나지 않는다', async ({
