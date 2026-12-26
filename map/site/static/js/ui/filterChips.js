@@ -7,6 +7,7 @@ import {
   listAppearanceCriteria,
   listSpeciesFilters,
 } from './panel/filterOptions.js';
+import { isTouchScreen } from './touch.js';
 
 const ARROW_SIZE = 16;
 
@@ -108,9 +109,12 @@ export class FilterChips {
     return this.#container.contains(activeElement) ? activeElement.name : '';
   }
 
-  /** 칩을 새로 만들면 초점이 사라지므로 같은 이름의 칩으로 되돌린다 */
+  /**
+   * 칩을 새로 만들면 초점이 사라지므로 같은 이름의 칩으로 되돌린다.
+   * iOS 는 select 에 초점을 주면 방금 닫은 선택창을 다시 열어, 터치 화면에서는 하지 않는다.
+   */
   #restoreFocus(name) {
-    if (!name) return;
+    if (!name || isTouchScreen()) return;
     const control = this.#container.querySelector(`[name="${name}"]`);
     control?.focus({ preventScroll: true });
   }

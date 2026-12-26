@@ -124,3 +124,16 @@ test('PC 에서 칩 옆의 빈 자리는 지도로 이어진다', async ({ map, 
   expect(isMap).toBe(true);
   await chips.first().click();
 });
+
+test('조건을 선택하면 터치 화면에서는 선택창이 다시 열리지 않는다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const colorSelect = page.getByLabel('색상');
+  await colorSelect.focus();
+  await colorSelect.selectOption({ label: '흰색' });
+  await expect(page.locator('#filter-chips .chip.selected')).toBeVisible();
+  // iOS 는 select 에 초점이 가면 선택창을 연다
+  await expect(colorSelect).not.toBeFocused();
+});

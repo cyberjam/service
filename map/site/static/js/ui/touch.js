@@ -6,6 +6,10 @@
  */
 export const SLOP_PX = 8;
 
+/** 주로 손가락으로 조작하는 기기인지 */
+export const isTouchScreen = () =>
+  window.matchMedia('(pointer: coarse)').matches;
+
 /** 터치나 클릭의 화면 좌표 */
 export const positionOf = ({ clientX, clientY }) => ({
   x: clientX,
