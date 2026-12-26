@@ -437,3 +437,19 @@ test('지도 출처는 잠시 뒤 접히고 누르면 다시 보인다', async (
   await credit.getByLabel('지도 출처').click();
   await expect(link).toBeVisible();
 });
+
+test('실종 위치를 지정하면 지도 출처를 하단 바 아래에 둔다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const credit = page.locator('#map-credit');
+  const { y, height } = await page.locator('#dock').boundingBox();
+  const box = await credit.boundingBox();
+  expect(box.y).toBeGreaterThanOrEqual(y + height);
+  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize().height);
+  const link = credit.getByRole('link', { name: 'OpenMapTiles' });
+  await expect(link).toBeHidden({ timeout: 8000 });
+  await credit.getByLabel('지도 출처').click();
+  await expect(link).toBeVisible();
+});

@@ -26,6 +26,11 @@
     --dock-width: 480px;
   }
 
+  /* 하단 바 아래에 지도 출처를 적을 자리를 남긴다 */
+  .has-place:not(.sheet-open) {
+    --edge-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+
   /* ── 하단 바와 그 위의 안내 ── 사이의 빈 자리는 지도로 이어진다 */
 
   .has-place:not(.sheet-open) #status-panel {
@@ -384,6 +389,22 @@
   .has-place:not(.sheet-open):has(#filter-chips.open) #toast {
     top: calc(var(--edge-top) + var(--search-height) + 12px);
     bottom: auto;
+  }
+
+  /* 화면의 둥근 모서리에 잘리지 않게 왼쪽 끝에서 띄운다 */
+  .has-place #map-credit {
+    --credit-size: 16px;
+
+    bottom: calc(var(--edge-bottom) - 19px);
+    left: calc(var(--edge-left) + 12px);
+    font-size: 10px;
+  }
+
+  /* 글자가 작아도 누르기 쉽게 하단 바를 가리지 않는 쪽으로 넓힌다 */
+  .has-place #map-credit:not([open]) summary::after {
+    content: '';
+    position: absolute;
+    inset: -2px -20px -4px -24px;
   }
 
   /* ── 지도를 움직이는 동안 ── 아이콘과 마리 수만 남긴다 */
