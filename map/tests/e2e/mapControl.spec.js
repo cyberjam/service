@@ -61,6 +61,25 @@ test('누른 채 끌거나 핀을 길게 누르거나 카드가 열려 있으면
   await expect(map.toast).toBeHidden();
 });
 
+test('길게 누르는 동안 핀이 바뀌어도 실종 위치를 묻지 않고 그 자리의 핀을 연다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  const initialWidth = await map.readSearchAreaWidth();
+  const crowdedPin = map.clusterPin(CROWDED_TOWN, await map.readCount());
+  const catButton = map.speciesButton('고양이');
+  await longPress(page, {
+    from: await centerOf(crowdedPin),
+    // 고양이 공고만 묶은 새 핀으로 바뀐다
+    onTouched: () => catButton.dispatchEvent('click'),
+  });
+  await expect
+    .poll(() => map.readSearchAreaWidth())
+    .toBeGreaterThan(initialWidth * 1.3);
+  await expect(map.toast).toBeHidden();
+});
+
 test('묶인 핀을 누르면 나뉜 핀이 가리지 않게 확대하고, 뒤로 가면 보던 지도로 돌아간다', async ({
   map,
   page,
@@ -82,6 +101,21 @@ test('묶인 핀을 누르면 나뉜 핀이 가리지 않게 확대하고, 뒤�
   await page.goBack();
   await expect(map.title).toContainText(CROWDED_TOWN);
   expect(await distanceFrom(page, start)).toBeLessThan(ROUNDING);
+});
+
+test('묶인 핀을 눌러 확대한 만큼 직접 축소한 뒤에는 뒤로 가도 지도를 옮기지 않는다', async ({
+  map,
+  page,
+}) => {
+  await map.searchPlace(CROWDED_TOWN);
+  await map.clusterPin(CROWDED_TOWN, await map.readCount()).click();
+  await page
+    .getByRole('button', { name: '지도 축소' })
+    .evaluate((button) =>
+      Array.from({ length: 5 }).forEach(() => button.click()),
+    );
+  await page.evaluate(() => window.history.back());
+  await page.waitForURL('about:blank');
 });
 
 test('휴대폰을 돌리면 실종 위치가 현황판에 가리지 않게 다시 맞춘다', async ({

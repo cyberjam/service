@@ -57,6 +57,7 @@
   color: var(--color-text-soft);
   font-size: var(--text-note);
   line-height: 1.35;
+  touch-action: pinch-zoom;
 }
 
 /* ── 우리 아이 후보와 보류 목록 바로 가기 ── */
@@ -390,7 +391,7 @@
   }
 }
 
-/* 낮은 화면에서는 검색창 바로 아래까지 쓴다. 조건 칩은 접었을 때 보인다(search.css) */
+/* 낮은 화면에서는 검색창 바로 아래까지 쓴다. 폭이 좁으면 현황판을 접었을 때만 조건 칩이 보인다(search.css) */
 @media (max-height: 520px) {
   #status-panel {
     --space-above: 0px;

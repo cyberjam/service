@@ -291,9 +291,10 @@ export class App {
   renderPins(animation) {
     this.mapView.runAfterRelease(() => {
       this.pins.render(animation);
-      // 실종 위치를 지정하기 전에는 지금 보는 지역이, 지정한 뒤에는 공고 사진이 더 중요하다
-      const canCoverPins = this.state.place === null;
-      this.mapView.renderPlaceNames(this.pins.anchors, { canCoverPins });
+      this.mapView.renderPlaceNames(this.pins.anchors, {
+        hasPlace: this.state.place !== null,
+        isSheetOpen: this.sheet.isOpen,
+      });
     });
   }
 

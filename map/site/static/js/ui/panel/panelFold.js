@@ -2,6 +2,13 @@
 const SWIPE_DISTANCE_PX = 24;
 
 /**
+ * 날짜 막대를 옆으로 끄는 손가락은 위아래로도 움직이고, 두 번째 손가락은 지도를 확대하는 중일 수 있다.
+ * 마우스로 끌면 click 이 이어서 온다.
+ */
+const canStartSwipe = ({ isPrimary, pointerType, target }) =>
+  isPrimary && pointerType !== 'mouse' && !target.closest('input');
+
+/**
  * 휴대폰에서 지도를 넓게 볼 수 있게 현황판을 제목과 주요 버튼만 남기고 접는다.
  * 넓은 화면에서는 CSS 가 접힌 모양을 쓰지 않는다.
  */
@@ -11,12 +18,10 @@ export class PanelFold {
   #handle = document.getElementById('panel-handle');
 
   constructor() {
-    this.#handle.addEventListener('click', () =>
-      this.#setFolded(!this.#isFolded),
+    const summary = document.getElementById('panel-summary');
+    [this.#handle, summary].forEach((node) =>
+      node.addEventListener('click', () => this.#setFolded(!this.#isFolded)),
     );
-    document
-      .getElementById('panel-summary')
-      .addEventListener('click', () => this.unfold());
     this.#connectSwipe();
   }
 
@@ -39,11 +44,12 @@ export class PanelFold {
 
   /** 현황판을 아래로 밀면 접고 위로 밀면 펼친다 */
   #connectSwipe() {
-    let startY = 0;
-    this.#panel.addEventListener('pointerdown', ({ clientY }) => {
-      startY = clientY;
+    let startY = null;
+    this.#panel.addEventListener('pointerdown', (event) => {
+      startY = canStartSwipe(event) ? event.clientY : null;
     });
     this.#panel.addEventListener('pointerup', ({ clientY }) => {
+      if (startY === null) return;
       const distance = clientY - startY;
       if (Math.abs(distance) > SWIPE_DISTANCE_PX) this.#setFolded(distance > 0);
     });

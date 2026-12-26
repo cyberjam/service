@@ -1,7 +1,7 @@
 /** 지도의 공고 핀. 가까이 겹치는 공고는 한 핀에 모으고, 확대하면 나눈다 */
 import { prefersReducedMotion, setChildren } from '../ui/dom.js';
 import { L } from './leaflet.js';
-import { clusterNotices } from './noticeClusters.js';
+import { clusterBySearchArea } from './noticeClusters.js';
 import { createBubble, createSelectedMarker, Pin } from './pin.js';
 import { describePin } from './pinContent.js';
 
@@ -97,7 +97,10 @@ export class PinLayer {
     const notices = finder
       .listed()
       .filter((notice) => replay.isVisible(notice));
-    return clusterNotices(notices, mapView.zoom).filter(({ representative }) =>
+    return clusterBySearchArea(notices, {
+      zoom: mapView.zoom,
+      isInside: (notice) => finder.isInside(notice),
+    }).filter(({ representative }) =>
       mapView.contains(representative, RENDER_PADDING),
     );
   }

@@ -77,11 +77,18 @@ export const spread = (page, { center: [x, y], gaps, durationMs }) => {
 export const drag = (page, { from, to, durationMs = 200 }) =>
   moveFingers(page, { from: [from], to: [to], durationMs });
 
-/** 한 손가락으로 길게 누른다. to 를 주면 누른 채 그곳으로 끌고 가서 뗀다 */
-export const longPress = async (page, { from, to = from }) => {
+/**
+ * 한 손가락으로 길게 누른다.
+ * @param {object} options
+ * @param {[number, number]} options.from
+ * @param {[number, number]} [options.to]  누른 채 끌고 가서 뗄 자리
+ * @param {() => Promise<void>} [options.onTouched]  손가락이 닿은 직후에 할 일
+ */
+export const longPress = async (page, { from, to = from, onTouched }) => {
   const session = await page.context().newCDPSession(page);
   await page.waitForTimeout(REST_MS);
   await sendTouch(session, 'touchStart', { points: [from] });
+  await onTouched?.();
   await page.waitForTimeout(HOLD_MS);
   await sendTouch(session, 'touchMove', { points: [to] });
   await sendTouch(session, 'touchEnd', { points: [] });

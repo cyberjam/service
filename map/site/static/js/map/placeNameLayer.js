@@ -2,59 +2,18 @@
 import { mercatorX, mercatorY } from '../domain/geo.js';
 import { listCities } from './cityNames.js';
 import { DOT_TEXT_OFFSET, placeLabels } from './labelPlacement.js';
+import { isShownAt, LABEL_STYLE, priorityOf } from './labelStyles.js';
 import { L } from './leaflet.js';
 import { canvasPixelRatio } from './mapTheme.js';
 
-/** 핀이나 다른 이름과 겹칠 때 옮겨 볼 거리. 역과 마을은 위치가 정확해야 해서 옮기지 않는다 */
-const AREA_SHIFTS = [0, 20, -20, 36].map((y) => ({ x: 0, y }));
-const NO_SHIFT = [{ x: 0, y: 0 }];
-
-/** 시·도와 시·군은 핀 사이의 좁은 자리도 찾도록 조금씩, 제자리에서 가까운 자리부터 옮겨 본다 */
-const CITY_STEPS = [0, 10, -10, 20, -20];
-const CITY_SHIFTS = CITY_STEPS.flatMap((x) =>
-  CITY_STEPS.map((y) => ({ x, y })),
-).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
-
-const PROVINCE = {
-  font: '700 16px',
-  maxZoom: 8.7,
-  shifts: CITY_SHIFTS,
-  canCoverPins: true,
-};
-/** 읍·면·동 이름이 나오는 줌부터는 시·군 이름이 없어도 어디인지 알 수 있다 */
-const LARGE_CITY = {
-  font: '700 14px',
-  minZoom: 8,
-  maxZoom: 11,
-  shifts: CITY_SHIFTS,
-  canCoverPins: true,
-};
-const CITY = { ...LARGE_CITY, minZoom: 9 };
-const DISTRICT = {
-  font: '600 13.5px',
-  minZoom: 8,
-  maxZoom: 12.3,
-  shifts: AREA_SHIFTS,
-};
-const TOWN = { font: '500 12.5px', minZoom: 11, shifts: AREA_SHIFTS };
-const STATION = {
-  font: '500 12px',
-  minZoom: 12.5,
-  shifts: NO_SHIFT,
-  hasDot: true,
-};
-const VILLAGE = {
-  font: '500 12px',
-  minZoom: 12.9,
-  shifts: NO_SHIFT,
-  opacity: 0.8,
-};
-
 /** 자료에 적힌 종류 번호의 순서 */
-const KINDS = [PROVINCE, DISTRICT, TOWN, STATION, VILLAGE];
-
-/** 앞에 있는 종류가 먼저 자리를 차지한다 */
-const PRIORITY = [PROVINCE, LARGE_CITY, CITY, DISTRICT, TOWN, STATION, VILLAGE];
+const KINDS = [
+  LABEL_STYLE.PROVINCE,
+  LABEL_STYLE.DISTRICT,
+  LABEL_STYLE.TOWN,
+  LABEL_STYLE.STATION,
+  LABEL_STYLE.VILLAGE,
+];
 
 /** 드래그하는 동안 가장자리에도 지명이 보이게 화면보다 사방으로 30% 넓게 그린다 */
 const CANVAS_PADDING = 0.3;
@@ -74,7 +33,7 @@ const createLabel = ({ name, lng, lat }, style) => ({
   mapX: mercatorX(lng),
   mapY: mercatorY(lat),
   style,
-  priority: PRIORITY.indexOf(style),
+  priority: priorityOf(style),
 });
 
 /** 자료 한 줄: [이름, 경도, 위도, 종류 번호] */
@@ -82,6 +41,7 @@ const toLabel = ([name, lng, lat, kind]) =>
   createLabel({ name, lng, lat }, KINDS[kind]);
 
 const createCityLabels = (labels, districts) => {
+  const { LARGE_CITY, CITY, TOWN } = LABEL_STYLE;
   const towns = labels.filter(([, , , kind]) => KINDS[kind] === TOWN);
   return listCities(towns, districts).map((city) =>
     createLabel(city, city.isLarge ? LARGE_CITY : CITY),
@@ -95,9 +55,6 @@ const locate = ({ mapX, mapY }, { worldSize, origin }) => ({
   x: mapX * worldSize - origin.x,
   y: mapY * worldSize - origin.y,
 });
-
-const isShownAt = (zoom, { minZoom = 0, maxZoom = Infinity }) =>
-  zoom >= minZoom && zoom < maxZoom;
 
 const isWithinReach = ({ x, y }, { width, height }) =>
   x >= -LABEL_REACH.x &&
@@ -121,7 +78,8 @@ export class PlaceNameLayer {
 
   #pinAnchors = [];
 
-  #canCoverPins = false;
+  /** 핀 위에 적어도 되는 이름을 정하는 상황(labelStyles.js 의 Situation) */
+  #situation = null;
 
   #isZooming = false;
 
@@ -164,11 +122,11 @@ export class PlaceNameLayer {
 
   /**
    * @param {{ mapX: number, mapY: number, isGroup: boolean }[]} pinAnchors  핀의 위치와 묶인 핀인지
-   * @param {{ canCoverPins: boolean }} options  자리가 없는 시·도와 시·군 이름을 핀 위에 적는지
+   * @param {{ hasPlace: boolean, isSheetOpen: boolean }} situation  labelStyles.js 의 Situation
    */
-  render(pinAnchors, { canCoverPins }) {
+  render(pinAnchors, situation) {
     this.#pinAnchors = pinAnchors;
-    this.#canCoverPins = canCoverPins;
+    this.#situation = situation;
     if (this.#isZooming) return;
     this.#canvas.hidden = false;
     this.redraw();
@@ -182,7 +140,7 @@ export class PlaceNameLayer {
       ...locate(anchor, view),
       isGroup: anchor.isGroup,
     }));
-    const scene = JSON.stringify([view, pins, this.#canCoverPins]);
+    const scene = JSON.stringify([view, pins, this.#situation]);
     if (scene === this.#drawnScene) return;
     this.#drawnScene = scene;
     this.#draw(view, pins);
@@ -243,7 +201,7 @@ export class PlaceNameLayer {
     return this.#labels.filter(isShown).map((label) => {
       const { name, style } = label;
       const width = this.#measureWidth(name, style.font);
-      const canCoverPins = this.#canCoverPins && style.canCoverPins;
+      const canCoverPins = style.canCoverPins?.(this.#situation) ?? false;
       return { ...style, ...locate(label, view), name, width, canCoverPins };
     });
   }

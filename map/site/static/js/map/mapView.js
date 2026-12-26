@@ -7,7 +7,7 @@ import { listenToLongPress } from './longPress.js';
 import { MapMotion } from './mapMotion.js';
 import { onMapThemeChange, readMapTheme } from './mapTheme.js';
 import { MapTouches } from './mapTouches.js';
-import { findSplitZoom, ZOOM_SNAP } from './noticeClusters.js';
+import { findSplitZoom } from './noticeClusters.js';
 import { PlaceNameLayer } from './placeNameLayer.js';
 import {
   centerOffset,
@@ -15,7 +15,7 @@ import {
   isFitOutdated,
   pinsPadding,
   searchAreaPadding,
-  uncoveredCenter,
+  zoomAnchor,
 } from './visibleArea.js';
 
 const MAP_OPTIONS = {
@@ -23,7 +23,8 @@ const MAP_OPTIONS = {
   attributionControl: false,
   minZoom: 5.5,
   maxZoom: MAX_ZOOM,
-  zoomSnap: ZOOM_SNAP,
+  /** 검색 범위를 남은 자리에 맞춰 크게 보여 준다. 간격이 넓으면 몇 px 만 모자라도 반경 원이 확 작아진다 */
+  zoomSnap: 0.25,
   /** 기본값(4)이면 묶음 핀을 눌러 그보다 많이 확대할 때 움직임 없이 화면이 바로 바뀐다 */
   zoomAnimationThreshold: MAX_ZOOM,
   wheelPxPerZoomLevel: 90,
@@ -218,19 +219,34 @@ export class MapView {
     this.#motion.moveTo(view, motion);
   }
 
-  zoomIn() {
-    this.#motion.zoomAround(uncoveredCenter(this.#screen), ZOOM_STEP);
+  /** @param {{ lng: number, lat: number }|null} place  실종 위치 */
+  zoomIn(place) {
+    this.#zoomByButton(place, ZOOM_STEP);
   }
 
-  zoomOut() {
-    this.#motion.zoomAround(uncoveredCenter(this.#screen), -ZOOM_STEP);
+  zoomOut(place) {
+    this.#zoomByButton(place, -ZOOM_STEP);
+  }
+
+  #zoomByButton(place, zoomChange) {
+    const lostPoint = place && this.#pointOf(place);
+    this.#motion.zoomAround(zoomAnchor(this.#screen, lostPoint), zoomChange);
+  }
+
+  /** 지도가 움직이는 중이면 멈춘 뒤에 놓일 화면 좌표(px) */
+  #pointOf(position) {
+    const { center, zoom, size } = this.view;
+    return this.leaflet
+      .project(position, zoom)
+      .subtract(this.leaflet.project(center, zoom))
+      .add(size.divideBy(2));
   }
 
   // ── 지명 ───────────────────────────────────────────────────
 
   /** 인수는 PlaceNameLayer.render 와 같다 */
-  renderPlaceNames(pinAnchors, options) {
-    this.#placeNames.render(pinAnchors, options);
+  renderPlaceNames(pinAnchors, situation) {
+    this.#placeNames.render(pinAnchors, situation);
   }
 
   // ── 지도 조작 알림 ─────────────────────────────────────────
@@ -299,16 +315,14 @@ export class MapView {
     this.#touches.runAfterRelease(action);
   }
 
+  /** PC 에서는 Shift 를 누른 채 더블 클릭하면 축소한다 */
   #zoomOnDoubleTap() {
     const doubleTap = new DoubleTap();
     this.leaflet.on('click', ({ containerPoint, originalEvent }) => {
       const { x, y } = containerPoint;
-      const isDoubleTap = doubleTap.record({
-        x,
-        y,
-        time: originalEvent.timeStamp,
-      });
-      if (isDoubleTap) this.#motion.zoomAround([x, y], ZOOM_STEP);
+      const { timeStamp: time, shiftKey } = originalEvent;
+      if (!doubleTap.record({ x, y, time })) return;
+      this.#motion.zoomAround([x, y], shiftKey ? -ZOOM_STEP : ZOOM_STEP);
     });
   }
 

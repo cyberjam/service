@@ -153,16 +153,15 @@ a.primary-button {
   color: var(--color-text);
 }
 
-.chip:focus-within,
-.lost-day:focus-within {
+.chip:has(:focus-visible),
+.lost-day:has(:focus-visible) {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 /* 전화번호는 한 번 눌러 전체를 선택할 수 있게 한다 */
 .call-box strong,
-.phone-line strong,
-.facts strong {
+.phone-line strong {
   -webkit-user-select: all;
   user-select: all;
 }

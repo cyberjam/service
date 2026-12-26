@@ -89,6 +89,7 @@ export class MapMotion {
 
   #go(view, options) {
     this.#skipZoomAnimation();
+    this.#stopPan();
     this.#destination = view;
     this.#map.setView(view.center, view.zoom, options);
   }
@@ -104,5 +105,11 @@ export class MapMotion {
   #skipZoomAnimation() {
     // eslint-disable-next-line no-underscore-dangle -- 같은 일을 하는 공개 API 가 없다
     this.#map._onZoomTransitionEnd();
+  }
+
+  /** setView 가 앞의 이동을 멈추면 moveend 가 와서 새로 정한 도착지가 지워진다. 그래서 먼저 멈춘다 */
+  #stopPan() {
+    // eslint-disable-next-line no-underscore-dangle -- 공개된 stop 은 줌까지 다시 맞춘다
+    this.#map._stop();
   }
 }

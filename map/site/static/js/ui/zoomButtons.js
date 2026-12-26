@@ -15,8 +15,8 @@ export class ZoomButtons {
 
   constructor(app) {
     this.#app = app;
-    this.#connect('zoom-in', () => app.mapView.zoomIn());
-    this.#connect('zoom-out', () => app.mapView.zoomOut());
+    this.#connect('zoom-in', () => app.mapView.zoomIn(app.state.place));
+    this.#connect('zoom-out', () => app.mapView.zoomOut(app.state.place));
   }
 
   #connect(id, zoom) {

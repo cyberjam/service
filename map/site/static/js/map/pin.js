@@ -12,6 +12,8 @@ import { L } from './leaflet.js';
 import { deadlineClasses } from './pinContent.js';
 
 const SELECTED_PIN_Z_OFFSET = 2000;
+/** 검색 범위 밖의 핀은 범위 안의 핀을 가리지 않게 아래에 둔다 */
+const OUTSIDE_PIN_Z_OFFSET = -2000;
 
 /** 크기가 없는 마커에 핀을 얹는다. 핀의 크기와 꼬리 위치는 map.css 가 정한다 */
 const createMarker = (notice, node, options) =>
@@ -99,6 +101,7 @@ export class Pin {
     showBadge(this.#countBadge, countLabel);
     showBadge(this.#deadlineBadge, deadlineLabel);
     this.#marker.getElement().setAttribute('aria-label', ariaLabel);
+    this.#marker.setZIndexOffset(classes.outside ? OUTSIDE_PIN_Z_OFFSET : 0);
   }
 }
 

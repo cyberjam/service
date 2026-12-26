@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  clusterBySearchArea,
   clusterNotices,
   findSplitZoom,
 } from '../../site/static/js/map/noticeClusters.js';
@@ -118,6 +119,17 @@ test('공고가 많아도 빠뜨리거나 두 번 넣지 않고, 핀끼리 겹�
       ),
   );
   assert.equal(hasOverlap, false);
+});
+
+test('검색 범위 안과 밖의 공고는 가까워도 따로 묶는다', () => {
+  const notices = [
+    noticeAt('outside', 100, 100),
+    noticeAt('inside', 110, 100),
+    noticeAt('another-inside', 120, 100),
+  ];
+  const isInside = ({ id }) => id !== 'outside';
+  const clusters = clusterBySearchArea(notices, { zoom: ZOOM, isInside });
+  assert.deepEqual(summarize(clusters), ['inside+another-inside', 'outside']);
 });
 
 test('공고가 없으면 묶음도 없다', () => {

@@ -16,28 +16,27 @@ export const isWide = ({ width, height }) => width >= 820 && height > 520;
 
 /**
  * 지도를 맞출 때 현황판, 화면 가장자리와 두는 간격.
- * 휴대폰에서 top 은 칩의 아래쪽 끝(118px)보다 크게 둔다.
+ * 핀은 가리키는 위치보다 위에 그려지므로, 휴대폰에서 top 은 칩의 아래쪽 끝(118px)보다 크게 둔다.
  */
 const COUNTRY_MARGIN = {
   wide: { panel: 24, vertical: 24, right: 40 },
-  landscape: { panel: 12, top: 118, maxTopRatio: 0.32, right: 70, bottom: 16 },
+  landscape: { panel: 12, top: 150, maxTopRatio: 0.4, right: 70, bottom: 16 },
   phone: {
     panel: 18,
     side: 14,
-    top: 122,
+    top: 150,
     maxTopRatio: 0.3,
     maxBottomRatio: 0.3,
   },
 };
-/** 핀은 가리키는 위치보다 위에 그려지므로 반경 원을 가운데보다 아래에 둔다 */
 const SEARCH_MARGIN = {
   wide: { panel: 24, vertical: 40, right: 60 },
   landscape: { panel: 12, top: 128, maxTopRatio: 0.34, right: 70, bottom: 6 },
   phone: {
-    panel: 6,
+    panel: 4,
     side: 22,
-    top: 140,
-    maxTopRatio: 0.23,
+    top: 132,
+    maxTopRatio: 0.22,
     maxBottomRatio: 0.56,
   },
 };
@@ -100,19 +99,33 @@ export const searchAreaPadding = (screen) =>
 /** 묶인 핀을 눌러 나눌 때의 여백 */
 export const pinsPadding = (screen) => createPadding(screen, PINS_MARGIN);
 
-/**
- * 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다.
- * @returns {[number, number]}
- */
-export const uncoveredCenter = (screen) => {
+/** 검색창과 현황판에 가리지 않은 영역의 가운데. 실종 위치를 지정하면 이 자리에 놓인다 */
+const uncoveredCenter = (screen) => {
   const {
     paddingTopLeft: [left, top],
     paddingBottomRight: [right, bottom],
   } = searchAreaPadding(screen);
-  return [
-    (left + screen.width - right) / 2,
-    (top + screen.height - bottom) / 2,
-  ];
+  return {
+    x: (left + screen.width - right) / 2,
+    y: (top + screen.height - bottom) / 2,
+  };
+};
+
+/** 실종 위치가 가운데에서 이보다 가까우면 그 주변을 보고 있는 것이다. 현황판을 접을 때 가운데가 내려가는 거리보다 크다 */
+const NEAR_CENTER_PX = 160;
+
+/**
+ * 버튼으로 확대·축소할 때 제자리에 둘 점. 보통은 보이는 영역의 가운데다.
+ * 현황판을 접으면 그 가운데가 실종 위치보다 내려가, 확대할수록 실종 위치가 위로 밀려나 사라진다.
+ * 그래서 실종 위치가 가운데 근처에 있으면 그 위치를 기준으로 삼는다.
+ * @param {Screen} screen
+ * @param {{ x: number, y: number }|null} lostPoint  실종 위치의 화면 좌표. 지정하지 않았으면 null
+ */
+export const zoomAnchor = (screen, lostPoint) => {
+  const center = uncoveredCenter(screen);
+  if (!lostPoint) return center;
+  const distance = Math.hypot(lostPoint.x - center.x, lostPoint.y - center.y);
+  return distance < NEAR_CENTER_PX ? lostPoint : center;
 };
 
 /** 키보드보다는 낮고, 주소창이 접히며 늘어나는 높이보다는 큰 값 */
