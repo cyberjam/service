@@ -37,6 +37,7 @@ test('지도를 길게 눌러 실종 위치를 지정하고, 다시 누르면 �
 
   await map.toast.getByRole('button', { name: '변경' }).click();
   await expect(map.title).not.toContainText(CROWDED_TOWN);
+  await map.waitForDoubleTapGuard();
   await map.toast.getByRole('button', { name: '되돌리기' }).click();
   await expect(map.title).toContainText(CROWDED_TOWN);
 });

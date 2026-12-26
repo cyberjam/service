@@ -109,6 +109,21 @@ test('끝까지 갔으면 응답하지 않고 넘긴 공고로 돌아간다', ()
   assert.equal(review.session.index, 1);
 });
 
+test('답하지 않은 공고로 돌아온 뒤에는 이미 답한 공고를 다시 보여 주지 않는다', () => {
+  const review = new Review(4, { 2: HELD }, { startIndex: 3 });
+  const visited = [];
+  while (review.answer(HELD)) visited.push(review.session.index);
+  assert.deepEqual(visited, [0, 1]);
+});
+
+test('이동하기 전에 다음에 볼 공고를 알려 준다', () => {
+  const upcomingAt = (startIndex, verdicts) =>
+    new Review(3, verdicts, { startIndex }).session.upcoming?.id;
+  assert.equal(upcomingAt(0, { 1: CANDIDATE }), 1);
+  assert.equal(upcomingAt(2, { 0: HELD, 2: CANDIDATE }), 1);
+  assert.equal(upcomingAt(2, { 0: HELD, 1: CANDIDATE }), undefined);
+});
+
 test('모두 응답했으면 이동하지 않는다', () => {
   const review = new Review(2);
   assert.equal(review.answer(REJECTED), true);

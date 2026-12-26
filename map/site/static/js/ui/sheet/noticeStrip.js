@@ -22,6 +22,8 @@ const createThumb = ({ notice, index, isCurrent, verdict }, onSelect) => {
     `${index + 1}번째 공고, ${notice.breedLabel}`,
   );
   if (isCurrent) thumb.setAttribute('aria-current', 'true');
+  // 키보드로는 방향키로 넘긴다. 썸네일마다 멈추면 응답 버튼까지 Tab 을 수십 번 눌러야 한다
+  else thumb.tabIndex = -1;
   return thumb;
 };
 

@@ -27,6 +27,7 @@ import { AboutDialog } from './ui/aboutDialog.js';
 import { AddressBar } from './ui/addressBar.js';
 import { BackButton } from './ui/backButton.js';
 import { copyText } from './ui/dom.js';
+import { DoubleTapGuard } from './ui/doubleTapGuard.js';
 import { FilterChips } from './ui/filterChips.js';
 import { Replay } from './ui/replay.js';
 import { REPLAY_MODE } from './ui/replayMode.js';
@@ -50,7 +51,9 @@ export class App {
 
   #addressBar;
 
-  #toast = new Toast(byId('toast'));
+  doubleTapGuard = new DoubleTapGuard();
+
+  #toast = new Toast(byId('toast'), this.doubleTapGuard);
 
   #renderedDay = today();
 

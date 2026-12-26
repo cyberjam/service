@@ -22,7 +22,7 @@ const touch = (type, { x, y }, touchCount = 1) => {
 };
 
 const createSwipeArea = (allowedDirections, { isScroller = false } = {}) => {
-  const node = new EventTarget();
+  const node = Object.assign(new EventTarget(), { contains: () => true });
   const swipes = [];
   listenToSwipe(node, {
     allowedDirections,

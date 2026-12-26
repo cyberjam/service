@@ -18,6 +18,9 @@ export class ReviewSession {
 
   #index;
 
+  /** 목록을 끝까지 본 뒤, 답하지 않은 공고로 돌아왔는지 */
+  #isRevisiting = false;
+
   #answers = [];
 
   /**
@@ -57,9 +60,9 @@ export class ReviewSession {
     return this.#notices[this.#index];
   }
 
-  /** 응답하지 않고 넘겼을 때 보게 될 공고. 없으면 null */
+  /** advance() 로 이동할 공고. 더 볼 공고가 없으면 null */
   get upcoming() {
-    const index = this.step(DIRECTION.NEXT);
+    const index = this.#nextIndex;
     return index === null ? null : this.#notices[index];
   }
 
@@ -118,10 +121,17 @@ export class ReviewSession {
    * 더 볼 공고가 없으면 이동하지 않고 false
    */
   advance() {
-    const nextIndex = this.step(DIRECTION.NEXT) ?? this.#firstUnanswered();
+    const nextIndex = this.#nextIndex;
     if (nextIndex === null) return false;
+    this.#isRevisiting ||= nextIndex < this.#index;
     this.moveTo(nextIndex);
     return true;
+  }
+
+  /** 답하지 않은 공고로 돌아온 뒤에는 이미 답한 공고를 다시 보여 주지 않는다 */
+  get #nextIndex() {
+    const next = this.#isRevisiting ? null : this.step(DIRECTION.NEXT);
+    return next ?? this.#nextUnanswered();
   }
 
   /** 제외한 공고는 다시 보여 주지 않는다 */
@@ -131,9 +141,12 @@ export class ReviewSession {
     );
   }
 
-  #firstUnanswered() {
-    return indexOrNull(
-      this.#notices.findIndex((notice) => !this.#verdictOf(notice)),
+  /** 답하지 않은 다른 공고의 순번. 현재 공고의 뒤에 없으면 맨 앞에서부터 찾는다 */
+  #nextUnanswered() {
+    const indexes = [...this.#notices.keys()].filter(
+      (index) =>
+        index !== this.#index && !this.#verdictOf(this.#notices[index]),
     );
+    return indexes.find((index) => index > this.#index) ?? indexes[0] ?? null;
   }
 }

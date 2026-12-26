@@ -1,21 +1,18 @@
 /** 공고 상세나 크게 본 사진을 아래로 쓸어내려 닫기 */
 import { prefersReducedMotion } from '../dom.js';
+import { listenToTouch, positionOf } from '../touch.js';
 import { hasMoved, isDownward, isPulledEnough } from './pullDistance.js';
 
 const SLIDE_MS = 180;
-
-const PASSIVE = { passive: true };
 
 /** 손가락을 댄 뒤의 단계 */
 const PHASE = {
   /** 아직 방향을 모른다 */
   TOUCHED: 'touched',
   PULLING: 'pulling',
-  /** 스크롤하거나 옆으로 스와이프하는 중이다 */
+  /** 스크롤하거나 옆으로 스와이프하는 중이거나, 내리기가 끝났다 */
   IGNORED: 'ignored',
 };
-
-const positionOf = ({ clientX, clientY }) => ({ x: clientX, y: clientY });
 
 /** 손가락 하나를 대고 뗄 때까지. 아래로 움직이면 화면이 손가락을 따라 내려간다 */
 class Pull {
@@ -29,6 +26,9 @@ class Pull {
   #startedAt = null;
 
   #distance = 0;
+
+  /** 손을 뗀 뒤 화면을 옮기는 애니메이션 */
+  #slide = null;
 
   /**
    * @param {HTMLElement} surface
@@ -53,9 +53,17 @@ class Pull {
   /** 충분히 내렸으면 화면 아래로 내보낸 뒤 onClose 를 호출하고, 아니면 제자리로 되돌린다 */
   release({ type, timeStamp }, onClose) {
     if (this.#phase !== PHASE.PULLING) return;
+    this.#phase = PHASE.IGNORED;
     const isClosing = type === 'touchend' && this.#isEnough(timeStamp);
     if (isClosing) this.#slideTo('100%', onClose);
     else this.#slideTo('0');
+  }
+
+  /** 화면을 바로 제자리에 둔다. 손가락이 아직 닿아 있어도 더 따라가지 않는다 */
+  cancel() {
+    this.#phase = PHASE.IGNORED;
+    this.#slide?.cancel();
+    this.#surface.style.transform = '';
   }
 
   #judge(end, time) {
@@ -72,9 +80,9 @@ class Pull {
     });
   }
 
-  async #slideTo(position, onArrive = () => {}) {
+  #slideTo(position, onArrive = () => {}) {
     const { style } = this.#surface;
-    const animation = this.#surface.animate(
+    const slide = this.#surface.animate(
       { transform: [style.transform, `translate3d(0, ${position}, 0)`] },
       {
         duration: prefersReducedMotion() ? 0 : SLIDE_MS,
@@ -83,10 +91,12 @@ class Pull {
       },
     );
     style.transform = '';
-    await animation.finished;
-    onArrive();
-    // 카드에 transform 이 남아 있으면 크게 본 사진이 화면 전체로 커지지 않는다
-    animation.cancel();
+    slide.onfinish = () => {
+      onArrive();
+      // transform 이 남으면 다시 연 카드가 화면 아래에 머물고, 크게 본 사진이 화면 전체로 커지지 않는다
+      slide.cancel();
+    };
+    this.#slide = slide;
   }
 }
 
@@ -96,23 +106,23 @@ class Pull {
  * @param {(target: Element) => HTMLElement|null} options.findSurface
  *   터치한 요소에서 쓸어내릴 때 움직일 화면. 쓸어내릴 수 없으면 null
  * @param {() => void} options.onClose
+ * @returns {() => void}  화면이 바뀌거나 닫힐 때 내리던 것을 취소하는 함수
  */
 export const listenToPullDown = (node, { findSurface, onClose }) => {
   let pull = null;
 
-  const onRelease = (event) => {
-    pull?.release(event, onClose);
-    pull = null;
-  };
+  const onRelease = (event) => pull?.release(event, onClose);
   const onTouchStart = (event) => {
     onRelease(event); // 내리는 사이에 다른 손가락이 닿으면 되돌린다
     const { touches, target } = event;
     const surface = touches.length === 1 ? findSurface(target) : null;
-    if (surface) pull = new Pull(surface, positionOf(touches[0]));
+    pull = surface && new Pull(surface, positionOf(touches[0]));
   };
-  const onTouchMove = (event) => pull?.follow(event);
-  node.addEventListener('touchstart', onTouchStart, PASSIVE);
-  node.addEventListener('touchmove', onTouchMove, { passive: false });
-  node.addEventListener('touchend', onRelease, PASSIVE);
-  node.addEventListener('touchcancel', onRelease, PASSIVE);
+  listenToTouch(node, {
+    touchstart: onTouchStart,
+    touchmove: (event) => pull?.follow(event),
+    touchend: onRelease,
+    touchcancel: onRelease,
+  });
+  return () => pull?.cancel();
 };

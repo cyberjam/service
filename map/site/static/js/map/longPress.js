@@ -1,4 +1,5 @@
 /** 길게 누르기. 손을 뗄 때 누른 요소에 contextmenu 를 보내, 마우스 오른쪽 클릭과 한 곳에서 처리하게 한다 */
+import { positionOf } from '../ui/touch.js';
 
 const MIN_HOLD_MS = 600;
 /** 누르는 동안 손가락이 이보다 많이 움직이면 지도를 끄는 것으로 본다 */
@@ -50,8 +51,6 @@ export class LongPress {
     return this.#isRecognized || (isHeld && !isRepeated);
   }
 }
-
-const positionOf = ({ clientX, clientY }) => ({ x: clientX, y: clientY });
 
 /** 누르는 동안 핀이 새로 그려졌으면 실종 위치를 바꾸지 않게 그 자리를 탭한 것으로 처리한다 */
 const sendPress = ({ target, clientX, clientY }) => {

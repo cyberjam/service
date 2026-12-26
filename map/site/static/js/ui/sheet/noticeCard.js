@@ -158,13 +158,16 @@ const createBody = (app, session, photo) => {
 
 // ── 응답 버튼 ──────────────────────────────────────────────
 
-/** 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
+/**
+ * 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다.
+ * 더 볼 공고가 없으면 '보류'를 그대로 둔다.
+ */
 const createAnswerButtons = (app, session, { onAnswer, onNext }) => {
-  const { current: notice, total } = session;
+  const { current: notice, upcoming } = session;
   const isCalling = isCandidate(app, notice);
   return [
     button('answer-no', '우리 아이 아니에요', () => onAnswer(VERDICT.REJECTED)),
-    isCalling && total > 1
+    isCalling && upcoming
       ? button('answer-hold', '다음 공고', onNext)
       : button('answer-hold', '보류', () => onAnswer(VERDICT.HELD)),
     isCalling

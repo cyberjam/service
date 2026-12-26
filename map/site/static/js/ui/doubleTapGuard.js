@@ -1,8 +1,8 @@
+import { positionOf } from './touch.js';
+
 /** 화면이 바뀐 뒤 이 시간 안에 들어온 탭은 바뀌기 전 화면을 다시 누른 것으로 본다 */
 const DOUBLE_TAP_MS = 800;
 const SAME_PLACE_PX = 48;
-
-const positionOf = ({ clientX, clientY }) => ({ x: clientX, y: clientY });
 
 const isNear = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < SAME_PLACE_PX;
 

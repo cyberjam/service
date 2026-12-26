@@ -1,17 +1,11 @@
 /** 터치 화면의 좌우 스와이프 감지 */
 import { DIRECTION } from '../../domain/reviewSession.js';
+import { listenToTouch, positionOf, SLOP_PX } from '../touch.js';
 
 const MIN_DISTANCE_PX = 40;
 
-/** 이만큼 움직이면 스크롤인지 스와이프인지 판단한다 */
-const SLOP_PX = 8;
-
 /** 세로 스크롤과 구분하기 위해, 가로 이동이 세로 이동의 이 배수를 넘어야 한다 */
 const MIN_HORIZONTAL_RATIO = 1.2;
-
-const PASSIVE = { passive: true };
-
-const positionOf = ({ clientX, clientY }) => ({ x: clientX, y: clientY });
 
 /** 왼쪽으로 스와이프하면 다음, 오른쪽이면 이전. 스와이프가 아니면 null */
 export const swipeDirection = (start, end, minDistance = MIN_DISTANCE_PX) => {
@@ -68,7 +62,9 @@ export const listenToSwipe = (
     const direction = swipeDirection(start, positionOf(changedTouches[0]));
     if (directions.includes(direction)) onSwipe(direction);
   };
-  node.addEventListener('touchstart', onTouchStart, PASSIVE);
-  node.addEventListener('touchmove', onTouchMove, { passive: false });
-  node.addEventListener('touchend', onTouchEnd, PASSIVE);
+  listenToTouch(node, {
+    touchstart: onTouchStart,
+    touchmove: onTouchMove,
+    touchend: onTouchEnd,
+  });
 };

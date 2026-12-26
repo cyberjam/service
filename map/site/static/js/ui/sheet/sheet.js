@@ -9,7 +9,7 @@ import {
   watchPageZoom,
 } from '../pageZoom.js';
 import { createPhoneNumber } from './callBox.js';
-import { DoubleTapGuard } from './doubleTapGuard.js';
+import { blockCoveredPage } from './coveredPage.js';
 import { createGuide } from './guide.js';
 import { createNoticeCard } from './noticeCard.js';
 import { centerCurrentThumb, createNoticeStrip } from './noticeStrip.js';
@@ -72,7 +72,11 @@ export class Sheet {
   /** 뒤로 가기로 닫는 화면의 등록을 취소하는 함수. 열려 있지 않으면 null */
   #releaseSheet = null;
 
+  /** 크게 본 사진의 뒤로 가기 등록과 화면 가림을 취소하는 함수. 크게 보고 있지 않으면 null */
   #releasePhoto = null;
+
+  /** 손가락으로 내리던 카드나 사진을 제자리에 두는 함수 */
+  #cancelPull;
 
   /** 가림 처리한 사진을 보기로 한 공고. 카드를 다시 열어도 가리지 않는다 */
   #revealedNoticeIds = new Set();
@@ -82,8 +86,6 @@ export class Sheet {
   /** 공고 상세를 열기 직전의 지도. 닫으면 여기로 돌아간다 */
   #viewBefore = null;
 
-  #doubleTapGuard = new DoubleTapGuard();
-
   constructor(app, node) {
     this.#app = app;
     this.#node = node;
@@ -92,7 +94,7 @@ export class Sheet {
       scrollsSideways: (target) => target.closest('.photo-roll') !== null,
       onSwipe: (direction) => this.#step(direction),
     });
-    listenToPullDown(node, {
+    this.#cancelPull = listenToPullDown(node, {
       findSurface: (target) => this.#findPullSurface(target),
       onClose: () => this.#leave(),
     });
@@ -164,7 +166,7 @@ export class Sheet {
     this.#releaseSheet = null;
     this.#node.hidden = true;
     this.#root.classList.remove('sheet-open');
-    this.#doubleTapGuard.start();
+    this.#app.doubleTapGuard.start();
     this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });
     this.#app.shareButton.render();
@@ -228,26 +230,39 @@ export class Sheet {
     this.#releasePhotoLayer();
     return new PhotoViewer(notice, {
       isRevealed: this.#revealedNoticeIds.has(notice.id),
-      onReveal: () => this.#revealedNoticeIds.add(notice.id),
+      onReveal: () => this.#onReveal(notice),
       onEnlarge: () => this.#openPhotoLayer(),
       onShrink: () => this.#closePhotoLayer(),
       phoneNumber: createPhoneNumber(this.#app, notice),
     });
   }
 
+  /** '사진 보기'를 두 번 탭해도 그 자리에 나타난 사진이 커지지 않게 한다 */
+  #onReveal({ id }) {
+    this.#revealedNoticeIds.add(id);
+    this.#app.doubleTapGuard.start();
+  }
+
   /** 크게 본 사진에서 뒤로 가면 카드는 두고 사진만 닫는다 */
   #openPhotoLayer() {
-    const { backButton } = this.#app;
-    this.#releasePhoto = backButton.open(() => this.#photoViewer.shrink());
-    this.#doubleTapGuard.start();
+    const { backButton, doubleTapGuard } = this.#app;
+    const releaseBack = backButton.open(() => this.#photoViewer.shrink());
+    const unblock = blockCoveredPage(this.#photoViewer.node, this.#root);
+    this.#releasePhoto = () => {
+      releaseBack();
+      unblock();
+    };
+    doubleTapGuard.start();
   }
 
   #closePhotoLayer() {
     this.#releasePhotoLayer();
-    this.#doubleTapGuard.start();
+    this.#app.doubleTapGuard.start();
   }
 
+  /** 사진을 작게 하거나, 내용을 바꾸거나, 카드를 닫을 때 호출한다 */
   #releasePhotoLayer() {
+    this.#cancelPull();
     this.#releasePhoto?.();
     this.#releasePhoto = null;
   }
@@ -285,7 +300,7 @@ export class Sheet {
     heading.tabIndex = -1;
     setChildren(this.#node, this.#createHeader(heading), ...contents);
     this.#node.scrollTop = 0;
-    this.#doubleTapGuard.start(ANSWER_BUTTONS);
+    this.#app.doubleTapGuard.start(ANSWER_BUTTONS);
     this.#app.shareButton.render();
     heading.focus({ preventScroll: true });
   }
@@ -387,7 +402,7 @@ export class Sheet {
     if (index === null || index === currentIndex) return;
     this.#session.moveTo(index);
     this.#slideCardIn(currentIndex);
-    this.#doubleTapGuard.stop();
+    this.#app.doubleTapGuard.stop();
   }
 
   /** 카드가 바뀐 것을 알 수 있게, 목록에서 넘어간 방향에 맞춰 옆에서 들어오게 한다 */
