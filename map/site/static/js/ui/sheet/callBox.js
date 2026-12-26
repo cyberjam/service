@@ -4,9 +4,9 @@ import { button, element, telLink } from '../dom.js';
 import { composeShareMessage } from './noticeText.js';
 
 const CALL_ADVICE =
+  '방문할 때 신분증과 반려동물 사진을 가져가세요. ' +
   '부재중이면 다음 날 오전에 다시 전화하세요. ' +
-  '이 공고는 ‘우리 아이 후보’에 저장했어요. ' +
-  '방문 시 신분증과 함께 찍은 사진을 지참하세요.';
+  '이 공고는 지도 아래 ‘우리 아이 후보’에 저장했어요.';
 const FOUND_MESSAGE = '다행이에요. 분실신고 취소와 실종 글 정리도 잊지 마세요.';
 
 /** 전화 앱을 여는 링크. 사용 횟수를 집계한다 */

@@ -2,8 +2,8 @@ import { expect } from '@playwright/test';
 
 import { addDays, today } from '../../../site/static/js/domain/dates.js';
 
-/** 카드가 나타난 직후의 누름은 두 번 누른 것으로 보고 무시된다(noticeCard.js) */
-const DOUBLE_TAP_GUARD_MS = 600;
+/** 카드가 바뀐 직후에 누른 응답 버튼은 무시된다(doubleTapGuard.js) */
+const DOUBLE_TAP_GUARD_MS = 950;
 
 /** 지도 화면에서 사용자가 하는 동작과 확인하는 내용 */
 export class MapPage {

@@ -58,6 +58,10 @@
   visibility: inherit;
 }
 
+.leaflet-touch-drag {
+  touch-action: pinch-zoom;
+}
+
 .leaflet-touch-drag.leaflet-touch-zoom {
   touch-action: none;
 }

@@ -1,11 +1,19 @@
 /** 실제 손가락처럼 터치 이벤트를 보낸다. Playwright 의 tap 은 한 손가락만 지원한다 */
 
 const STEP_MS = 40;
+/** 짧은 스와이프도 여러 점을 지나야 브라우저가 속도를 계산한다 */
+const MIN_STEPS = 5;
 
 const between = ([fromX, fromY], [toX, toY], ratio) => [
   fromX + (toX - fromX) * ratio,
   fromY + (toY - fromY) * ratio,
 ];
+
+/** 요소의 가운데. 손가락이 닿을 자리로 쓴다 */
+export const centerOf = async (locator) => {
+  const { x, y, width, height } = await locator.boundingBox();
+  return [x + width / 2, y + height / 2];
+};
 
 const sendTouch = (session, type, points) =>
   session.send('Input.dispatchTouchEvent', {
@@ -29,7 +37,7 @@ export const moveFingers = async (
   await sendTouch(session, 'touchStart', from.slice(0, 1));
   if (from.length > 1) await sendTouch(session, 'touchStart', from);
   await onTouched?.();
-  const stepCount = Math.round(durationMs / STEP_MS);
+  const stepCount = Math.max(MIN_STEPS, Math.round(durationMs / STEP_MS));
   const moves = Array.from({ length: stepCount }, (_, index) =>
     from.map((point, finger) =>
       between(point, to[finger], (index + 1) / stepCount),
@@ -37,10 +45,19 @@ export const moveFingers = async (
   );
   await moves.reduce(async (previous, points) => {
     await previous;
-    await page.waitForTimeout(STEP_MS);
+    await page.waitForTimeout(durationMs / stepCount);
     await sendTouch(session, 'touchMove', points);
   }, Promise.resolve());
   await sendTouch(session, 'touchEnd', []);
+};
+
+/** 가로로 나란히 댄 두 손가락의 간격(px)을 gaps 의 첫 값에서 끝 값으로 바꾼다 */
+export const spread = (page, { center: [x, y], gaps, durationMs }) => {
+  const [from, to] = gaps.map((gap) => [
+    [x - gap / 2, y],
+    [x + gap / 2, y],
+  ]);
+  return moveFingers(page, { from, to, durationMs });
 };
 
 /** 한 손가락으로 끈다. from 과 to 는 [x, y] */

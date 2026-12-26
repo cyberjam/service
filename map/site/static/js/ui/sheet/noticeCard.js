@@ -2,28 +2,26 @@
 import { OFFICIAL_LINKS } from '../../config.js';
 import { formatMonthDay } from '../../domain/dates.js';
 import { shortenRegion } from '../../domain/korean.js';
+import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, externalLink } from '../dom.js';
 import { createCallBox, createCallLink, createPhoneNumber } from './callBox.js';
 import {
+  afterPeriodNote,
   describeAnimal,
+  describeDaysLeft,
+  describeDistance,
   describeFoundDay,
-  describeLocation,
   describePeriod,
   describeRemark,
   foundDayNote,
-  periodNote,
   pinAccuracyNote,
+  urgentNote,
 } from './noticeText.js';
-
-/** 카드가 바뀐 뒤 이 시간 안에 들어온 탭은 이전 카드에 대한 더블 탭으로 본다 */
-const DOUBLE_TAP_MS = 450;
 
 const SHELTERED_NOTE = '현재는 아래 보호소에서 보호 중이에요.';
 const COMPARE_ADVICE =
-  '성별·품종은 오기일 수 있어요. 얼굴과 무늬를 우선 확인하세요.';
-const ADOPTION_WARNING =
-  '입양 예정으로 표기된 공고예요. 본인 반려동물이면 즉시 전화하세요.';
+  '성별·품종은 잘못 적혔을 수 있어요. 얼굴과 무늬부터 비교하세요.';
 
 const isCandidate = ({ finder }, notice) =>
   finder.verdictOf(notice) === VERDICT.CANDIDATE;
@@ -34,33 +32,56 @@ const isCandidate = ({ finder }, notice) =>
 const describePosition = ({ title, index, total }) =>
   [title, total > 1 && `${index + 1} / ${total}`].filter(Boolean).join(' ');
 
+/** 카드가 바뀌면 화면 낭독기가 제목부터 읽으므로, 어떤 동물인지 알 수 있게 외형도 넣는다 */
 const createTitle = (app, session) => {
   const { current: notice } = session;
-  const context = describePosition(session) || shortenRegion(notice.district);
+  const position = describePosition(session) || shortenRegion(notice.district);
+  const context = [position, describeDistance(notice, app)].filter(Boolean);
   const foundDay = describeFoundDay(notice, app.state);
   return [
     element(
       'small',
       '',
       app.finder.isNew(notice) && element('span', 'new-badge', '신규'),
-      context,
+      context.join(' · '),
     ),
-    `${foundDay} · ${describeLocation(notice, app)}`,
+    element('span', 'visually-hidden', `${notice.summary} · `),
+    `${foundDay} · ${notice.placeLabel}`,
   ];
 };
 
 // ── 본문 ───────────────────────────────────────────────────
 
-const createProfile = (notice, { place }) =>
-  element(
+/** 종료된 공고도 아직 보호 중이라, 종료가 임박한 공고와 같은 색으로 재촉한다 */
+const createDeadlineLabel = (notice) => {
+  const isUrgent = notice.deadline().level !== DEADLINE_LEVEL.NORMAL;
+  const className = isUrgent ? 'deadline urgent' : 'deadline';
+  return element('span', className, describeDaysLeft(notice));
+};
+
+const createRemark = (remark) =>
+  element('p', 'remark', element('b', '', '특이사항'), ` ${remark}`);
+
+/** 바로 구분되는 내용부터 보여 준다. 비교하는 방법은 목록의 첫 카드에서만 안내한다 */
+const createProfile = ({ state, catalog }, { current: notice, index }) => {
+  const urgency = urgentNote(notice, catalog.meta.lastDay);
+  const remark = describeRemark(notice);
+  const isComparing = state.place && index === 0;
+  return element(
     'div',
     'profile',
-    element('h3', '', notice.breedLabel),
+    element(
+      'div',
+      'profile-title',
+      element('h3', '', notice.breedLabel),
+      createDeadlineLabel(notice),
+    ),
+    urgency && element('p', 'urgent-note', urgency),
     element('p', '', describeAnimal(notice)),
-    place && element('p', 'note', COMPARE_ADVICE),
-    notice.isAdoptionPending &&
-      element('p', 'adoption-warning', ADOPTION_WARNING),
+    remark && createRemark(remark),
+    isComparing && element('p', 'note', COMPARE_ADVICE),
   );
+};
 
 /** 카드에 표시할 공고 정보. 빈 안내(notes)는 표시하지 않는다 */
 const listFacts = (app, notice) => [
@@ -75,7 +96,6 @@ const listFacts = (app, notice) => [
     link: createPhoneNumber(app, notice, 'phone-number'),
     notes: [notice.shelter.address],
   },
-  { label: '특이사항', value: describeRemark(notice) },
   {
     label: '발견일',
     value: formatMonthDay(notice.foundDay),
@@ -84,7 +104,7 @@ const listFacts = (app, notice) => [
   {
     label: '공고 기간',
     value: describePeriod(notice),
-    notes: [periodNote(notice, app.catalog.meta.lastDay)],
+    notes: [afterPeriodNote(notice)],
   },
   { label: '공고번호', value: notice.noticeNo },
 ];
@@ -103,13 +123,14 @@ const createFact = ({ label, value, link, notes = [] }) =>
     ),
   );
 
-const createBody = (app, notice, photo) =>
-  element(
+const createBody = (app, session, photo) => {
+  const { current: notice } = session;
+  return element(
     'div',
     'sheet-body',
     isCandidate(app, notice) && createCallBox(app, notice),
     photo,
-    createProfile(notice, app.state),
+    createProfile(app, session),
     element('dl', 'facts', ...listFacts(app, notice).map(createFact)),
     externalLink(
       'secondary-button',
@@ -117,33 +138,15 @@ const createBody = (app, notice, photo) =>
       OFFICIAL_LINKS.notice(notice.id),
     ),
   );
+};
 
 // ── 응답 버튼 ──────────────────────────────────────────────
-
-/**
- * 카드가 표시된 직후의 탭을 무시한다. 더블 탭으로 다음 공고까지 응답하는 것을 막는다.
- * 느린 기기에서는 렌더링 전의 탭이 나중에 전달되므로, 렌더링이 끝난 시점부터 시간을 잰다.
- */
-const ignoreDoubleTap = (footer) => {
-  let shownAt = Infinity;
-  requestAnimationFrame(() =>
-    setTimeout(() => {
-      shownAt = performance.now();
-    }),
-  );
-  const stopEarlyTap = (event) => {
-    if (event.timeStamp - shownAt >= DOUBLE_TAP_MS) return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  footer.addEventListener('click', stopEarlyTap, { capture: true });
-};
 
 /** 우리 아이 후보로 표시한 공고에서는 '보류'와 '우리 아이 같아요'가 '다음 공고'와 '전화 걸기'로 바뀐다 */
 const createFooter = (app, session, { onAnswer, onNext }) => {
   const { current: notice, total } = session;
   const isCalling = isCandidate(app, notice);
-  const footer = element(
+  return element(
     'div',
     'sheet-footer',
     button('answer-no', '우리 아이 아니에요', () => onAnswer(VERDICT.REJECTED)),
@@ -156,8 +159,6 @@ const createFooter = (app, session, { onAnswer, onNext }) => {
           onAnswer(VERDICT.CANDIDATE),
         ),
   );
-  ignoreDoubleTap(footer);
-  return footer;
 };
 
 /**
@@ -176,6 +177,6 @@ export const createNoticeCard = (
   { photo, onAnswer, onNext },
 ) => ({
   title: createTitle(app, session),
-  body: createBody(app, session.current, photo),
+  body: createBody(app, session, photo),
   footer: createFooter(app, session, { onAnswer, onNext }),
 });

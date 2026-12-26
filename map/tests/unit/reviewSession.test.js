@@ -135,3 +135,8 @@ test('썸네일은 현재 공고의 앞뒤 20건까지만 만든다', () => {
   assert.equal(indexes[0], 30);
   assert.equal(indexes.at(-1), 70);
 });
+
+test('답하지 않은 공고의 수를 센다', () => {
+  const { session } = new Review(4, { 0: REJECTED, 2: HELD });
+  assert.equal(session.unansweredCount, 2);
+});

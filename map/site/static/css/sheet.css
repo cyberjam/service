@@ -14,6 +14,7 @@
   flex-direction: column;
   max-height: 75%;
   padding-bottom: env(safe-area-inset-bottom);
+  overflow: hidden auto;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   background: var(--color-surface);
   box-shadow: 0 -6px 26px var(--color-shadow);
@@ -42,11 +43,22 @@
   padding: 4px 6px 4px 18px;
 }
 
-.sheet-header h2 {
+/* 화면이 좁거나 글자가 크면 되돌리기가 제목 아래 줄로 내려간다 */
+.title-line {
+  display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+}
+
+.sheet-header h2 {
+  flex: 1 1 10em;
   min-width: 0;
   font-size: var(--text-body);
   font-weight: 700;
+  text-wrap: balance;
 }
 
 .sheet-header h2 small {
@@ -72,7 +84,7 @@
 .undo {
   flex: none;
   min-height: var(--touch-target);
-  padding: 0 12px;
+  padding: 0 8px 0 0;
   border-radius: var(--radius-control);
   color: var(--color-text-soft);
   font-size: var(--text-action);
@@ -160,18 +172,28 @@
 
 /* ── 본문 ── */
 
-/* 내용이 화면보다 길어도 사진 자리의 안내가 잘리지 않게 줄 높이를 내용에 맞춘다 */
+/*
+ * 내용이 화면보다 길어도 사진 자리의 안내가 잘리지 않게 줄 높이를 내용에 맞춘다.
+ * 글자를 크게 키우면 머리글과 응답 버튼이 높아진다. 그래도 사진이 보이게 최소 높이를 두고,
+ * 넘치는 만큼은 #sheet 가 스크롤한다.
+ */
 .sheet-body {
   display: grid;
   flex: 1;
   grid-auto-rows: max-content;
   align-content: start;
   gap: 14px;
-  min-height: 0;
+  min-height: 30vh;
   padding: 0 18px 14px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* 두 손가락으로 확대한 동안에는 한 손가락으로 화면을 상하좌우로 옮긴다 */
+.page-zoomed .sheet-body {
+  overscroll-behavior: auto;
+  touch-action: auto;
 }
 
 .notice-strip ~ .sheet-body {
@@ -232,6 +254,12 @@
   display: none;
 }
 
+/* 확대한 사진을 옮길 때 다음 사진으로 넘어가지 않게 한다 */
+.page-zoomed .photo-roll {
+  overflow-x: hidden;
+  overscroll-behavior-x: auto;
+}
+
 .photo-page {
   position: relative;
   display: grid;
@@ -255,12 +283,11 @@
   min-height: var(--photo-height);
 }
 
-/* 왼쪽 위의 공고 기간 표시(.deadline)와 겹치지 않게 위를 비운다 */
 .photo-viewer .photo-message {
   display: grid;
   gap: 10px;
   justify-items: center;
-  padding: 46px 20px 14px;
+  padding: 14px 20px;
   color: var(--color-text-soft);
   text-align: center;
 }
@@ -279,22 +306,6 @@
   text-decoration: none;
 }
 
-.deadline {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 4px 11px;
-  border-radius: var(--radius-box);
-  background: var(--color-text);
-  color: var(--color-surface);
-  font-size: var(--text-label);
-  font-weight: 700;
-}
-
-.deadline.urgent {
-  background: var(--color-urgent);
-}
-
 .page-button {
   position: absolute;
   right: 10px;
@@ -308,8 +319,23 @@
   font-weight: 700;
 }
 
-.photo-viewer .close-mark {
+.zoom-mark,
+.close-mark {
+  position: absolute;
   display: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-photo-control);
+  color: var(--color-on-photo);
+}
+
+.photo-viewer.zoomable .zoom-mark {
+  top: 10px;
+  right: 10px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
 }
 
 /* ── 사진 크게 보기 ── */
@@ -322,23 +348,19 @@
   border-radius: 0;
   background: var(--color-photo-backdrop);
   cursor: zoom-out;
+  touch-action: auto;
 }
 
-.photo-viewer.enlarged .deadline {
+.photo-viewer.enlarged .zoom-mark {
   display: none;
 }
 
 .photo-viewer.enlarged .close-mark {
-  position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
   display: grid;
-  place-items: center;
   width: var(--touch-target);
   height: var(--touch-target);
-  border-radius: 50%;
-  background: var(--color-photo-control);
-  color: var(--color-on-photo);
 }
 
 .photo-viewer.enlarged .page-button {
@@ -408,6 +430,15 @@
 
 /* ── 공고 정보 ── */
 
+/* 품종 이름이 길면 남은 기간 표시가 다음 줄로 내려간다 */
+.profile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+
 .profile h3 {
   font-size: var(--text-title);
   font-weight: 700;
@@ -415,21 +446,41 @@
   line-height: 1.3;
 }
 
+.deadline {
+  padding: 3px 11px;
+  border-radius: var(--radius-box);
+  background: var(--color-surface-soft);
+  color: var(--color-text-soft);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.deadline.urgent {
+  background: var(--color-urgent);
+  color: var(--color-surface);
+}
+
 .profile p {
   color: var(--color-text-soft);
 }
 
-.profile .note {
-  color: var(--color-text-faint);
-}
-
-.profile .adoption-warning {
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-control);
-  background: var(--color-urgent-wash);
+.profile .urgent-note {
   color: var(--color-urgent);
   font-weight: 700;
+}
+
+.profile .remark {
+  color: var(--color-text);
+}
+
+.remark b {
+  color: var(--color-text-faint);
+  font-size: var(--text-label);
+  font-weight: 500;
+}
+
+.profile .note {
+  color: var(--color-text-faint);
 }
 
 .facts {
@@ -452,6 +503,7 @@
   display: flex;
   align-items: center;
   width: max-content;
+  max-width: 100%;
   min-height: var(--touch-target);
   color: var(--color-accent-text);
   font-size: var(--text-strong);
@@ -511,8 +563,14 @@
 
 @media (max-width: 819px) and (max-height: 700px) {
   #sheet {
-    --photo-height: 31vh;
-    --photo-height-below-strip: 22vh;
+    --photo-height: 41vh;
+    --photo-height-below-strip: 32vh;
+
+    max-height: 85%;
+  }
+
+  .sheet-body {
+    gap: 10px;
   }
 
   .notice-strip {
@@ -577,13 +635,44 @@
 
     border-radius: var(--radius-panel);
   }
+}
 
+/*
+ * 화면을 분할하거나 확대했을 때: 응답 버튼만 남기고 머리글부터 카드 전체를 스크롤한다.
+ * 키보드로 옮긴 초점이 응답 버튼 뒤에 가려지지 않게 버튼 두 줄만큼 여유를 둔다.
+ */
+@media (max-width: 559px) and (max-height: 520px) {
+  #sheet {
+    --photo-height: min(56vh, 75vw - 27px);
+    --photo-height-below-strip: var(--photo-height);
+
+    display: block;
+    max-height: calc(100% - env(safe-area-inset-top));
+    overscroll-behavior: contain;
+    scroll-padding-bottom: 130px;
+  }
+
+  #sheet.page-zoomed {
+    overscroll-behavior: auto;
+  }
+
+  .sheet-body {
+    overflow: visible;
+  }
+
+  .sheet-footer {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-surface);
+  }
+}
+
+@media (max-height: 520px) {
   .sheet-header {
     min-height: 46px;
   }
 
   .sheet-footer {
-    grid-template-columns: 1fr 1fr 1fr;
     padding: 8px 12px;
   }
 
@@ -593,10 +682,28 @@
     padding: 0 4px;
     font-size: var(--text-label);
   }
+}
+
+@media (min-width: 320px) and (max-height: 520px) {
+  .sheet-footer {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
 
   .sheet-footer .answer-no {
     grid-column: auto;
     min-height: 46px;
     font-size: var(--text-label);
+  }
+}
+
+/* 확대해 아주 좁아진 화면 */
+@media (max-width: 319px) {
+  .facts div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .call-box strong {
+    font-size: 20px;
   }
 }

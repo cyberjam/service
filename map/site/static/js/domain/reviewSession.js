@@ -37,6 +37,10 @@ export class ReviewSession {
     return this.#notices.length;
   }
 
+  get unansweredCount() {
+    return this.#notices.filter((notice) => !this.#verdictOf(notice)).length;
+  }
+
   get current() {
     return this.#notices[this.#index];
   }

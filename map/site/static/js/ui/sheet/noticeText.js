@@ -8,8 +8,9 @@ import { SEX_LABEL } from '../../domain/notice.js';
 import { isDistrict } from '../../domain/place.js';
 import { DEADLINE_LEVEL } from '../../domain/protectedNotice.js';
 
-/** 기호만 적힌 특이사항은 내용이 없는 것으로 본다 */
-const READABLE_TEXT = /[가-힣a-z0-9]/i;
+/** 비어 있거나 기호만 적힌 특이사항, '없음', '특이사항 없음' */
+const EMPTY_REMARK =
+  /^[^가-힣a-z0-9]*((특이사항|특징|해당)?\s*없[음슴])?[^가-힣a-z0-9]*$/i;
 
 const NEUTERED_LABEL = new Map([
   [true, '중성화 완료'],
@@ -35,10 +36,10 @@ export const describeAnimal = (notice) => {
     .join(' · ');
 };
 
-/** 보호소가 적은 특이사항. 비공개 처리했거나 내용이 없으면 그 사실을 알려 준다 */
+/** 보호소가 적은 특이사항. 비공개 처리했으면 그 사실을 알려 주고, 내용이 없으면 '' */
 export const describeRemark = ({ remark, isRemarkHidden }) => {
   if (isRemarkHidden) return '개인정보가 포함되어 비공개 처리했어요';
-  return READABLE_TEXT.test(remark) ? remark : '기재 내용 없음';
+  return EMPTY_REMARK.test(remark) ? '' : remark;
 };
 
 // ── 발견일과 발견 장소 ─────────────────────────────────────
@@ -65,15 +66,15 @@ export const foundDayNote = (notice, state) => {
   const daysAfterLoss = countDaysAfterLoss(notice, state);
   if (daysAfterLoss === null || !isMisdated(daysAfterLoss)) return '';
   const daysBefore = formatDaysBefore(-daysAfterLoss);
-  return `발견일 오기 가능성을 고려해 ${daysBefore} 공고도 포함했어요.`;
+  return `발견일이 잘못 적혔을 수 있어 실종 ${daysBefore} 공고도 보여 드려요.`;
 };
 
-/** '약 1.2km'. 시·군·구로 검색했을 때는 중심에서 잰 거리가 의미 없어 지명으로 알려 준다 */
-export const describeLocation = (notice, { state, finder }) => {
-  if (notice.hasVagueLocation) return `${notice.placeLabel} (상세 위치 미상)`;
+/** '약 1.2km'. 시·군·구로 검색했을 때는 중심에서 잰 거리가 의미 없어 '' */
+export const describeDistance = (notice, { state, finder }) => {
+  if (notice.hasVagueLocation) return '정확한 위치 모름';
   return state.place && !isDistrict(state.place)
     ? formatDistance(finder.distanceKm(notice))
-    : `${notice.placeLabel} 인근`;
+    : '';
 };
 
 /** 핀이 실제 발견 장소와 다를 수 있을 때의 안내. 정확한 위치면 '' */
@@ -84,7 +85,7 @@ export const pinAccuracyNote = (notice) => {
     return '보호소에 인계된 장소예요. 실제 발견 장소는 전화로 확인하세요.';
   }
   if (hasVagueLocation) {
-    return `상세 위치를 특정할 수 없어 핀을 ${placeLabel} 중심에 표시했어요.`;
+    return `정확한 위치를 몰라 핀을 ${placeLabel} 중심에 표시했어요.`;
   }
   return hasExactLocation ? '' : `핀은 ${placeLabel} 인근 위치예요.`;
 };
@@ -95,31 +96,42 @@ export const pinAccuracyNote = (notice) => {
 export const describePeriod = ({ noticeStart, noticeEnd }) =>
   `${formatMonthDay(noticeStart)} ~ ${formatMonthDay(noticeEnd)}`;
 
-/** 사진 위에 붙이는 표시. '공고 기간 7일 남음' */
+/** 사진 바로 아래에 붙이는 표시. '공고 기간 7일 남음' */
 export const describeDaysLeft = (notice) => {
   const daysLeft = notice.daysLeft();
-  if (daysLeft < 0) return '공고 종료 · 전화 문의';
+  if (daysLeft < 0) return '공고 종료 · 아직 보호 중';
   if (daysLeft === 0) return '공고 기간 오늘 종료';
   return `공고 기간 ${daysLeft}일 남음`;
 };
 
 /**
- * 공고 종료가 임박했거나 이미 종료됐을 때의 안내. 여유가 있으면 ''
+ * 바로 전화해야 하는 이유. 서두르지 않아도 되면 ''
  * @param {string} collectedDay  보호 중임을 마지막으로 확인한 날
  */
-export const periodNote = (notice, collectedDay) => {
+export const urgentNote = (notice, collectedDay) => {
+  if (notice.isAdoptionPending) {
+    return '입양 예정으로 표기된 공고예요. 본인 반려동물이면 바로 전화하세요.';
+  }
   const { level } = notice.deadline();
   if (level === DEADLINE_LEVEL.NORMAL) return '';
-  if (level === DEADLINE_LEVEL.ENDED) {
-    const collected = formatMonthDay(collectedDay);
-    return `공고는 종료됐지만 ${collected} 기준 보호 중이에요. 바로 전화하세요.`;
-  }
-  const reason =
-    notice.daysLeft() === 0
-      ? '오늘 공고 기간이 종료돼요.'
-      : '공고 종료가 임박했어요.';
-  return `${reason} 본인 반려동물로 보이면 즉시 전화하세요.`;
+  return level === DEADLINE_LEVEL.ENDED
+    ? `${formatMonthDay(collectedDay)} 기준 보호 중이에요. 바로 전화하세요.`
+    : '본인 반려동물로 보이면 바로 전화하세요.';
 };
+
+/** 공고 기간에 여유가 있을 때의 안내. 임박했거나 종료됐으면 사진 아래에서 재촉하므로 '' */
+export const afterPeriodNote = (notice) =>
+  notice.deadline().level === DEADLINE_LEVEL.NORMAL
+    ? '기간이 지나면 입양될 수 있어요. 본인 반려동물로 보이면 바로 전화하세요.'
+    : '';
+
+// ── 공고 넘기기 ────────────────────────────────────────────
+
+/** 마지막 공고에서 더 넘기려고 할 때의 알림 */
+export const describeLastNotice = (unansweredCount) =>
+  unansweredCount === 0
+    ? '마지막 공고예요'
+    : `마지막 공고예요. 답하지 않은 공고가 ${unansweredCount}마리 있어요`;
 
 // ── 공유 메시지 ────────────────────────────────────────────
 

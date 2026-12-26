@@ -1,6 +1,6 @@
 import { CROWDED_TOWN } from './support/sampleSite.js';
 import { expect, test } from './support/test.js';
-import { moveFingers } from './support/touch.js';
+import { centerOf, moveFingers, spread } from './support/touch.js';
 
 /** 타일을 새로 받아 바꾸는 동안까지 확대가 이어지게 천천히 벌린다 */
 const SLOW_PINCH_MS = 1600;
@@ -16,20 +16,6 @@ const animatedTest = test.extend({
 });
 
 const zoomButton = (page, label) => page.getByRole('button', { name: label });
-
-const centerOf = async (locator) => {
-  const { x, y, width, height } = await locator.boundingBox();
-  return [x + width / 2, y + height / 2];
-};
-
-/** 가로로 나란히 댄 두 손가락의 간격(px)을 gaps 의 첫 값에서 끝 값으로 벌린다 */
-const spread = (page, { center: [x, y], gaps, durationMs }) => {
-  const [from, to] = gaps.map((gap) => [
-    [x - gap / 2, y],
-    [x + gap / 2, y],
-  ]);
-  return moveFingers(page, { from, to, durationMs });
-};
 
 const expectSearchAreaWider = (map, width) =>
   expect.poll(() => map.readSearchAreaWidth()).toBeGreaterThan(width);
@@ -92,6 +78,22 @@ animatedTest(
     }, zoomIn);
     await page.waitForTimeout(ZOOM_SETTLE_MS);
     expect(await map.readSearchAreaWidth()).toBeCloseTo(initialWidth, 0);
+  },
+);
+
+animatedTest(
+  '묶음 핀을 누르면 여러 단계를 확대해도 움직임이 보인다',
+  async ({ map }) => {
+    // 적게 모인 핀일수록 나눌 때 많이 확대한다
+    const smallCluster = map.pins.filter({ hasText: /^[23]$/ }).first();
+    const isAnimated = await smallCluster.evaluate(async (pin) => {
+      pin.click();
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+      return document.querySelector('.leaflet-zoom-anim') !== null;
+    });
+    expect(isAnimated).toBe(true);
   },
 );
 

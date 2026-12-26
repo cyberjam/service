@@ -2,10 +2,11 @@
 
 /* ── 알림 ── */
 
+/* 공고 상세의 응답 버튼을 가리지 않게 그 위에 띄운다 */
 #toast {
   position: absolute;
   z-index: var(--layer-toast);
-  bottom: 120px;
+  bottom: calc(150px + env(safe-area-inset-bottom));
   left: 50%;
   display: flex;
   align-items: center;

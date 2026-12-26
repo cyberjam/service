@@ -1,6 +1,7 @@
 /** 지도 화면. 보이는 범위를 맞추고, 사용자가 지도를 조작하면 알린다 */
 import { METERS_PER_KM } from '../domain/geo.js';
 import { prefersReducedMotion } from '../ui/dom.js';
+import { watchPageZoom } from '../ui/pageZoom.js';
 import { BaseMapLayer, MAX_ZOOM } from './baseMapLayer.js';
 import { DoubleTap } from './doubleTap.js';
 import { L } from './leaflet.js';
@@ -20,6 +21,8 @@ const MAP_OPTIONS = {
   minZoom: 5.5,
   maxZoom: MAX_ZOOM,
   zoomSnap: 0.5,
+  /** 기본값(4)이면 묶음 핀을 눌러 그보다 많이 확대할 때 움직임 없이 화면이 바로 바뀐다 */
+  zoomAnimationThreshold: MAX_ZOOM,
   wheelPxPerZoomLevel: 90,
   /**
    * 더블 탭은 직접 판단한다(#zoomOnDoubleTap). iOS 는 touch-action 을 끈 요소에 dblclick 을 보내지 않고,
@@ -102,6 +105,7 @@ export class MapView {
     this.#zoomOnDoubleTap();
     this.#touchWhileZooming();
     this.#pinchBesideMap();
+    this.#pinchZoomedPage();
     this.onZoomStart(() => {
       this.#pendingZoom = null;
     });
@@ -313,6 +317,15 @@ export class MapView {
       () => this.#finishZoomAnimation(),
       { capture: true, passive: true },
     );
+  }
+
+  /** 사진을 확대한 채 카드를 닫으면 화면 전체가 확대되어 있다. 지도에서도 오므려 되돌릴 수 있게 한다 */
+  #pinchZoomedPage() {
+    const { touchZoom } = this.leaflet;
+    watchPageZoom((isZoomed) => {
+      if (isZoomed) touchZoom.disable();
+      else touchZoom.enable();
+    });
   }
 
   /**

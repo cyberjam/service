@@ -3,10 +3,13 @@ import { DIRECTION, ReviewSession } from '../../domain/reviewSession.js';
 import { VERDICT } from '../../domain/verdict.js';
 import { button, element, setChildren } from '../dom.js';
 import { icon } from '../icons.js';
+import { isPageZoomed, watchPageZoom } from '../pageZoom.js';
 import { createPhoneNumber } from './callBox.js';
+import { DoubleTapGuard } from './doubleTapGuard.js';
 import { createGuide } from './guide.js';
 import { createNoticeCard } from './noticeCard.js';
 import { centerCurrentThumb, createNoticeStrip } from './noticeStrip.js';
+import { describeLastNotice } from './noticeText.js';
 import { preloadPhoto } from './photoPage.js';
 import { PhotoViewer } from './photoViewer.js';
 import { listenToSwipe } from './swipe.js';
@@ -22,12 +25,17 @@ const ANSWERED_MESSAGE = {
   [VERDICT.HELD]: '보류로 표시했어요',
 };
 
+const RETURN_MESSAGE = '답하지 않은 공고를 다시 보여 드려요';
+
 const ARROW_KEY_DIRECTION = {
   ArrowLeft: DIRECTION.PREVIOUS,
   ArrowRight: DIRECTION.NEXT,
 };
 /** 방향키에 고유한 동작이 있는 요소. 지도에서는 방향키로 화면을 이동한다 */
 const ARROW_KEY_USERS = 'input, select, textarea, #map';
+
+/** 카드가 바뀐 직후에는 이 안의 탭을 모두 무시한다. 보지 않은 공고에 응답하는 것을 막는다 */
+const ANSWER_BUTTONS = '.sheet-footer';
 
 /** 자체 스크롤이 있거나 버튼을 연속으로 누르는 영역. 스와이프로 공고를 넘기지 않는다 */
 const SWIPE_EXCLUDED = '.thumbs, .sheet-footer, .photo-viewer.enlarged';
@@ -61,13 +69,17 @@ export class Sheet {
 
   #wasPlaceInView = false;
 
+  #doubleTapGuard = new DoubleTapGuard();
+
   constructor(app, node) {
     this.#app = app;
     this.#node = node;
     listenToSwipe(node, {
       allowedDirections: (target) => this.#swipeDirections(target),
+      scrollsSideways: (target) => target.closest('.photo-roll') !== null,
       onSwipe: (direction) => this.#step(direction),
     });
+    watchPageZoom((isZoomed) => node.classList.toggle('page-zoomed', isZoomed));
     window.addEventListener('keydown', (event) => this.#onKeyDown(event));
   }
 
@@ -121,6 +133,7 @@ export class Sheet {
     this.#releaseSheet = null;
     this.#node.hidden = true;
     this.#root.classList.remove('sheet-open');
+    this.#doubleTapGuard.start();
     this.#app.pins.clearSelection();
     this.#app.renderPins({ pop: false });
     this.#app.shareButton.render();
@@ -184,7 +197,7 @@ export class Sheet {
       isRevealed: this.#revealedNoticeIds.has(notice.id),
       onReveal: () => this.#revealedNoticeIds.add(notice.id),
       onEnlarge: () => this.#openPhotoLayer(),
-      onShrink: () => this.#releasePhotoLayer(),
+      onShrink: () => this.#closePhotoLayer(),
       phoneNumber: createPhoneNumber(this.#app, notice),
     });
   }
@@ -193,6 +206,12 @@ export class Sheet {
   #openPhotoLayer() {
     const { backButton } = this.#app;
     this.#releasePhoto = backButton.open(() => this.#photoViewer.shrink());
+    this.#doubleTapGuard.start();
+  }
+
+  #closePhotoLayer() {
+    this.#releasePhotoLayer();
+    this.#doubleTapGuard.start();
   }
 
   #releasePhotoLayer() {
@@ -212,7 +231,7 @@ export class Sheet {
   }
 
   /**
-   * 머리글과 내용을 채운다. 스크린 리더가 바뀐 내용을 읽도록 제목에 포커스를 둔다.
+   * 머리글과 내용을 맨 위부터 보여 준다. 스크린 리더가 바뀐 내용을 읽도록 제목에 포커스를 둔다.
    * @param {Array<Node|string>} title  h2 에 넣을 내용
    * @param {...(HTMLElement|false)} contents  머리글 아래에 차례로 놓을 내용
    */
@@ -220,6 +239,8 @@ export class Sheet {
     const heading = element('h2', '', ...title);
     heading.tabIndex = -1;
     setChildren(this.#node, this.#createHeader(heading), ...contents);
+    this.#node.scrollTop = 0;
+    this.#doubleTapGuard.start(ANSWER_BUTTONS);
     this.#app.shareButton.render();
     heading.focus({ preventScroll: true });
   }
@@ -230,7 +251,8 @@ export class Sheet {
     closeButton.setAttribute('aria-label', '닫기');
     const undoButton =
       this.#session?.canUndo && button('undo', '되돌리기', () => this.#undo());
-    return element('div', 'sheet-header', heading, undoButton, closeButton);
+    const titleLine = element('div', 'title-line', heading, undoButton);
+    return element('div', 'sheet-header', titleLine, closeButton);
   }
 
   #showOnMap(notice) {
@@ -260,45 +282,79 @@ export class Sheet {
     });
   }
 
-  /** 같은 카드 맨 위에 보호소 연락처를 보여 준다 */
+  /** 같은 카드 맨 위에 보호소 연락처를 보여 준다. 작은 화면에서는 머리글을 지나 연락처까지 스크롤한다 */
   #showCallBox() {
     this.#showCard();
-    this.#node.querySelector('.call-box').focus({ preventScroll: true });
+    const callBox = this.#node.querySelector('.call-box');
+    this.#node.scrollTop = callBox.offsetTop;
+    callBox.focus({ preventScroll: true });
   }
 
   #showNext() {
-    if (this.#session.advance()) this.#showCard();
+    const { index: previousIndex } = this.#session;
+    if (this.#session.advance()) this.#showAdvanced(previousIndex);
     else if (this.#endsWithGuide) this.#showGuide();
     else this.close();
   }
 
+  /** 끝까지 보고 앞의 공고로 돌아갈 때는 이유를 알린다 */
+  #showAdvanced(previousIndex) {
+    this.#slideCardIn(previousIndex);
+    if (this.#session.index < previousIndex) this.#app.toast(RETURN_MESSAGE);
+  }
+
   #undo() {
+    const { index: previousIndex } = this.#session;
     const { notice, previousVerdict } = this.#session.undo();
     this.#app.restoreVerdict(notice, previousVerdict);
-    this.#showCard();
+    this.#slideCardIn(previousIndex);
   }
 
   /** 응답하지 않고 이웃한 공고를 본다. 스와이프하는 사이에 카드가 닫혔으면 넘기지 않는다 */
   #step(direction) {
     if (!this.currentNotice) return;
-    this.#moveTo(this.#session.step(direction));
+    const index = this.#session.step(direction);
+    const isPastLast = index === null && direction === DIRECTION.NEXT;
+    if (isPastLast) this.#announceLast();
+    else this.#moveTo(index);
   }
 
-  /** @param {number|null} index  옮길 순번. 넘길 공고가 없으면 null */
+  /** 핀 하나만 열었을 때는 넘길 목록이 없으므로 알리지 않는다 */
+  #announceLast() {
+    const { total, unansweredCount } = this.#session;
+    if (total > 1) this.#app.toast(describeLastNotice(unansweredCount));
+  }
+
+  /**
+   * 스와이프, 화살표, 썸네일로 넘긴 카드에는 바로 응답할 수 있다.
+   * @param {number|null} index  옮길 순번. 넘길 공고가 없으면 null
+   */
   #moveTo(index) {
     const { index: currentIndex } = this.#session;
     if (index === null || index === currentIndex) return;
     this.#session.moveTo(index);
+    this.#slideCardIn(currentIndex);
+    this.#doubleTapGuard.stop();
+  }
+
+  /** 카드가 바뀐 것을 알 수 있게, 목록에서 넘어간 방향에 맞춰 옆에서 들어오게 한다 */
+  #slideCardIn(previousIndex) {
+    const { index } = this.#session;
     this.#showCard();
-    const slideClass = index > currentIndex ? 'from-right' : 'from-left';
+    if (index === previousIndex) return;
+    const slideClass = index > previousIndex ? 'from-right' : 'from-left';
     this.#node.querySelector('.sheet-body').classList.add(slideClass);
   }
 
   // ── 스와이프와 키보드 ──────────────────────────────────
 
-  /** 사진 위에서는 볼 사진이 남은 방향을 제외한다. 그 방향으로는 공고 대신 사진이 넘어간다 */
+  /**
+   * 사진 위에서는 볼 사진이 남은 방향을 제외한다. 그 방향으로는 공고 대신 사진이 넘어간다.
+   * 두 손가락으로 확대한 동안에는 한 손가락으로 화면을 옮기므로 공고를 넘기지 않는다.
+   */
   #swipeDirections(target) {
-    if (!this.currentNotice || target.closest(SWIPE_EXCLUDED)) return [];
+    if (!this.currentNotice || isPageZoomed()) return [];
+    if (target.closest(SWIPE_EXCLUDED)) return [];
     const directions = Object.values(DIRECTION);
     if (!target.closest('.photo-roll')) return directions;
     return directions.filter(
